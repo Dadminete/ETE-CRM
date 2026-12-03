@@ -92,6 +92,37 @@ por Data API y las concesiones automáticas están deshabilitados. Las reglas de
 autorización de cada módulo deben aplicarse en sus rutas y políticas al
 implementarlos.
 
+## Preview en Vercel
+
+El proyecto usa el Container Runtime beta de Vercel para ejecutar Laravel con
+PHP-FPM y Nginx; no es una exportación estática de React. Importa
+`Dadminete/ETE-CRM` en Vercel y confirma el framework **Container**. El
+`Dockerfile.vercel` y `vercel.json` preparan el contenedor en la región `iad1`,
+cercana a la base Supabase de Virginia.
+
+Configura estas variables en el entorno **Preview** de Vercel, usando los
+valores de conexión de Supabase. Introduce los secretos directamente en Vercel,
+nunca en Git ni en el chat:
+
+- `APP_ENV=production`, `APP_DEBUG=false` y `APP_URL` con la URL asignada al
+  preview.
+- `APP_KEY`, generado localmente con `php artisan key:generate --show`.
+- `DB_CONNECTION=pgsql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`,
+  `DB_PASSWORD` y `DB_SSLMODE=require`.
+- `LOG_CHANNEL=stderr`, `SESSION_DRIVER=database`,
+  `SESSION_SECURE_COOKIE=true`, `CACHE_STORE=database` y
+  `QUEUE_CONNECTION=database`.
+- `VIEW_COMPILED_PATH=/tmp/ete-crm/views`, porque el filesystem del contenedor
+  es efímero.
+
+El formulario `/setup` solo se habilita localmente y mientras no exista ningún
+usuario. Crea el administrador contra la base de preview antes de desplegar; no
+abras una ruta pública de bootstrap. No ejecutes migraciones automáticamente
+durante el arranque del contenedor. El correo de recuperación tampoco se enviará
+hasta configurar un proveedor SMTP. Las colas y el almacenamiento persistente de
+archivos deberán configurarse aparte antes de añadir procesos en segundo plano
+o cargas de documentos.
+
 ## MikroTik
 
 La aplicación todavía no aplica cambios en routers. La integración deberá
