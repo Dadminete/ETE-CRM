@@ -7,14 +7,9 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-/* @chisel-registration */
-import { register } from '@/routes';
-/* @end-chisel-registration */
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
-/* @chisel-passkeys */
-import PasskeyVerify from '@/components/passkey-verify';
-/* @end-chisel-passkeys */
+import { LockKeyhole, UserRound } from 'lucide-react';
 
 type Props = {
     status?: string;
@@ -24,11 +19,7 @@ type Props = {
 export default function Login({ status, canResetPassword }: Props) {
     return (
         <>
-            <Head title="Log in" />
-
-            {/* @chisel-passkeys */}
-            <PasskeyVerify />
-            {/* @end-chisel-passkeys */}
+            <Head title="Acceso al CRM | ETE" />
 
             <Form
                 {...store.form()}
@@ -37,75 +28,100 @@ export default function Login({ status, canResetPassword }: Props) {
             >
                 {({ processing, errors }) => (
                     <>
-                        <div className="grid gap-6">
-                            <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
-                                <Input
-                                    id="email"
-                                    type="email"
-                                    name="email"
-                                    required
-                                    autoFocus
-                                    tabIndex={1}
-                                    autoComplete="email"
-                                    placeholder="email@example.com"
-                                />
-                                <InputError message={errors.email} />
+                        <div className="grid gap-5">
+                            <div className="grid gap-2.5">
+                                <Label
+                                    htmlFor="username"
+                                    className="text-sm font-medium text-slate-700"
+                                >
+                                    Usuario
+                                </Label>
+                                <div className="relative">
+                                    <UserRound
+                                        className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-slate-400"
+                                        aria-hidden="true"
+                                    />
+                                    <Input
+                                        id="username"
+                                        type="text"
+                                        name="username"
+                                        required
+                                        autoFocus
+                                        tabIndex={1}
+                                        autoComplete="username"
+                                        placeholder="Tu usuario"
+                                        className="h-12 rounded-xl border-slate-200 bg-slate-50/60 pl-11 text-sm placeholder:text-slate-400 focus-visible:bg-white focus-visible:ring-blue-600/15"
+                                    />
+                                </div>
+                                <InputError message={errors.username} />
                             </div>
 
-                            <div className="grid gap-2">
-                                <div className="flex items-center">
-                                    <Label htmlFor="password">Password</Label>
+                            <div className="grid gap-2.5">
+                                <div className="flex items-center justify-between">
+                                    <Label
+                                        htmlFor="password"
+                                        className="text-sm font-medium text-slate-700"
+                                    >
+                                        Contraseña
+                                    </Label>
                                     {canResetPassword && (
                                         <TextLink
                                             href={request()}
-                                            className="ml-auto text-sm"
-                                            tabIndex={5}
+                                            className="text-xs font-medium text-blue-700 decoration-blue-200 underline-offset-4 hover:text-blue-800 hover:underline"
+                                            tabIndex={3}
                                         >
-                                            Forgot your password?
+                                            ¿Olvidaste tu contraseña?
                                         </TextLink>
                                     )}
                                 </div>
-                                <PasswordInput
-                                    id="password"
-                                    name="password"
-                                    required
-                                    tabIndex={2}
-                                    autoComplete="current-password"
-                                    placeholder="Password"
-                                />
+                                <div className="relative">
+                                    <LockKeyhole
+                                        className="pointer-events-none absolute top-1/2 left-3.5 z-10 size-[17px] -translate-y-1/2 text-slate-400"
+                                        aria-hidden="true"
+                                    />
+                                    <PasswordInput
+                                        id="password"
+                                        name="password"
+                                        required
+                                        tabIndex={2}
+                                        autoComplete="current-password"
+                                        placeholder="Ingresa tu contraseña"
+                                        className="h-12 rounded-xl border-slate-200 bg-slate-50/60 pl-11 text-sm placeholder:text-slate-400 focus-visible:bg-white focus-visible:ring-blue-600/15"
+                                    />
+                                </div>
                                 <InputError message={errors.password} />
                             </div>
 
-                            <div className="flex items-center space-x-3">
+                            <div className="flex items-center gap-2.5 pt-0.5">
                                 <Checkbox
                                     id="remember"
                                     name="remember"
-                                    tabIndex={3}
+                                    tabIndex={4}
+                                    className="size-4 rounded border-slate-300 data-[state=checked]:border-blue-700 data-[state=checked]:bg-blue-700"
                                 />
-                                <Label htmlFor="remember">Remember me</Label>
+                                <Label
+                                    htmlFor="remember"
+                                    className="cursor-pointer text-sm text-slate-600"
+                                >
+                                    Mantener mi sesión
+                                </Label>
                             </div>
 
                             <Button
                                 type="submit"
-                                className="mt-4 w-full"
-                                tabIndex={4}
+                                className="mt-1 h-12 w-full rounded-xl bg-blue-700 text-sm font-semibold text-white shadow-lg shadow-blue-900/15 transition-colors hover:bg-blue-800 focus-visible:ring-blue-700/30"
+                                tabIndex={5}
                                 disabled={processing}
                                 data-test="login-button"
                             >
                                 {processing && <Spinner />}
-                                Log in
+                                Iniciar sesión
                             </Button>
                         </div>
 
-                        {/* @chisel-registration */}
-                        <div className="text-center text-sm text-muted-foreground">
-                            Don't have an account?{' '}
-                            <TextLink href={register()} tabIndex={5}>
-                                Sign up
-                            </TextLink>
-                        </div>
-                        {/* @end-chisel-registration */}
+                        <p className="text-center text-xs leading-5 text-slate-400">
+                            Acceso reservado para el personal autorizado de ETE.
+                        </p>
                     </>
                 )}
             </Form>
@@ -120,6 +136,7 @@ export default function Login({ status, canResetPassword }: Props) {
 }
 
 Login.layout = {
-    title: 'Log in to your account',
-    description: 'Enter your email and password below to log in',
+    title: 'Bienvenido de nuevo',
+    description:
+        'Inicia sesión para gestionar clientes, facturación y servicios de internet.',
 };

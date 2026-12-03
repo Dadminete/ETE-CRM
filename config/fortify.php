@@ -45,7 +45,7 @@ return [
     |
     */
 
-    'username' => 'email',
+    'username' => 'username',
 
     'email' => 'email',
 
@@ -168,7 +168,6 @@ return [
 
     'features' => [
         /* @chisel-registration */
-        Features::registration(),
         /* @end-chisel-registration */
         Features::resetPasswords(),
         /* @chisel-email-verification */
