@@ -61,8 +61,8 @@ jobs:
       - name: Check TypeScript types
         run: npm run types:check
 
-      - name: Run PHP lint, static analysis, and tests
-        run: composer test
-
       - name: Build frontend assets
         run: npm run build
+
+      - name: Run PHP lint, static analysis, and tests
+        run: composer test
