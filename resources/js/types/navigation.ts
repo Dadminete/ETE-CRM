@@ -12,3 +12,12 @@ export type NavItem = {
     icon?: LucideIcon | null;
     isActive?: boolean;
 };
+
+export type SidebarNavItem = {
+    title: string;
+    href?: NonNullable<InertiaLinkProps['href']>;
+    icon?: LucideIcon;
+    disabled?: boolean;
+    isActive?: boolean;
+    children?: SidebarNavItem[];
+};

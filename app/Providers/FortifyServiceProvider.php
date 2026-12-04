@@ -45,9 +45,14 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureActions(): void
     {
         Fortify::authenticateUsing(function (Request $request): ?User {
-            $username = Str::lower(trim((string) $request->input(Fortify::username())));
+            $identifier = Str::lower(trim((string) $request->input(Fortify::username())));
             $password = $request->input('password');
-            $user = User::query()->where('username', $username)->first();
+            $user = User::query()
+                ->where(function ($query) use ($identifier) {
+                    $query->where('username', $identifier)
+                        ->orWhereRaw('LOWER(email) = ?', [$identifier]);
+                })
+                ->first();
 
             if ($user && is_string($password) && Hash::check($password, $user->password)) {
                 return $user;

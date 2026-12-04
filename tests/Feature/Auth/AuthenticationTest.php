@@ -32,16 +32,16 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false));
     }
 
-    public function test_users_cannot_authenticate_using_their_email_address()
+    public function test_users_can_authenticate_using_their_email_address_case_insensitively()
     {
         $user = User::factory()->create();
 
         $this->post(route('login.store'), [
-            'username' => $user->email,
+            'username' => strtoupper($user->email),
             'password' => 'password',
         ]);
 
-        $this->assertGuest();
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_public_registration_is_disabled()
@@ -76,12 +76,15 @@ class AuthenticationTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->post(route('login.store'), [
+        $response = $this->post(route('login.store'), [
             'username' => $user->username,
             'password' => 'wrong-password',
         ]);
 
         $this->assertGuest();
+        $response->assertSessionHasErrors([
+            'username' => __('auth.failed'),
+        ]);
     }
 
     public function test_users_can_logout()

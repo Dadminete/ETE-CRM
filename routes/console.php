@@ -6,6 +6,7 @@ use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -74,3 +75,44 @@ Artisan::command('ete:user:create', function (): int {
 
     return 0;
 })->purpose('Crear una cuenta ETE desde la consola');
+
+Artisan::command('ete:user:password-reset', function (): int {
+    $identifier = Str::lower(trim((string) $this->ask('Usuario o correo electrónico')));
+    $users = User::query()
+        ->where(function ($query) use ($identifier) {
+            $query->where('username', $identifier)
+                ->orWhereRaw('LOWER(email) = ?', [$identifier]);
+        })
+        ->get();
+
+    if ($users->count() !== 1) {
+        $this->error('No se encontró una cuenta única con ese usuario o correo.');
+
+        return 1;
+    }
+
+    $password = $this->secret('Nueva contraseña');
+    $passwordConfirmation = $this->secret('Confirma la nueva contraseña');
+
+    $validator = Validator::make([
+        'password' => $password,
+        'password_confirmation' => $passwordConfirmation,
+    ], [
+        'password' => ['required', 'string', Password::defaults(), 'confirmed'],
+    ]);
+
+    if ($validator->fails()) {
+        foreach ($validator->errors()->all() as $error) {
+            $this->error($error);
+        }
+
+        return 1;
+    }
+
+    $user = $users->sole();
+    $user->forceFill(['password' => $password])->save();
+
+    $this->info('La contraseña fue actualizada correctamente.');
+
+    return 0;
+})->purpose('Restablecer una contraseña desde la consola');
