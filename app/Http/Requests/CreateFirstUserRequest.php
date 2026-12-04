@@ -29,6 +29,7 @@ class CreateFirstUserRequest extends FormRequest
             && User::query()->doesntExist();
     }
 
+    /** @return array<string, list<string|int|object>> */
     public function rules(): array
     {
         return [

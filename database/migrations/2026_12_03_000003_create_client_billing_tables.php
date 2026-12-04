@@ -43,10 +43,13 @@ return new class extends Migration
             $table->timestampTz('fecha_ingreso')->useCurrent();
             $table->timestampsTz();
 
-            $table->foreign('referido_por')->references('id')->on('clientes')->nullOnDelete();
             $table->index('tipo_cliente');
             $table->index('estado');
             $table->index('fecha_ingreso');
+        });
+
+        Schema::table('clientes', function (Blueprint $table) {
+            $table->foreign('referido_por')->references('id')->on('clientes')->nullOnDelete();
         });
 
         Schema::create('facturas_clientes', function (Blueprint $table) {

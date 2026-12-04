@@ -6,10 +6,12 @@ import {
     UserPlus,
     UsersRound,
 } from 'lucide-react';
-import { FormEvent } from 'react';
+import { useRef, type FormEvent } from 'react';
 import InputError from '@/components/input-error';
+import { useInitials } from '@/hooks/use-initials';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
     Card,
     CardContent,
@@ -39,6 +41,7 @@ type UserRow = {
     name: string;
     username: string;
     email: string;
+    avatar: string | null;
     email_verified_at: string | null;
     created_at: string | null;
     role: string | null;
@@ -64,6 +67,8 @@ type Props = {
 };
 
 export default function UsersIndex({ users, roles }: Props) {
+    const avatarInput = useRef<HTMLInputElement>(null);
+    const getInitials = useInitials();
     const form = useForm({
         name: '',
         username: '',
@@ -72,13 +77,20 @@ export default function UsersIndex({ users, roles }: Props) {
         password_confirmation: '',
         role_id: '',
         confirm_email_ownership: false,
+        avatar: null as File | null,
     });
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         form.post('/users', {
+            forceFormData: true,
             preserveScroll: true,
-            onSuccess: () => form.reset(),
+            onSuccess: () => {
+                form.reset();
+                if (avatarInput.current) {
+                    avatarInput.current.value = '';
+                }
+            },
         });
     }
 
@@ -154,11 +166,29 @@ export default function UsersIndex({ users, roles }: Props) {
                                                 className="border-b last:border-0"
                                             >
                                                 <td className="py-4 pr-4">
-                                                    <div className="font-medium">
-                                                        {user.name}
-                                                    </div>
-                                                    <div className="text-xs text-muted-foreground">
-                                                        @{user.username}
+                                                    <div className="flex items-center gap-3">
+                                                        <Avatar className="size-9">
+                                                            <AvatarImage
+                                                                src={
+                                                                    user.avatar ??
+                                                                    undefined
+                                                                }
+                                                                alt={user.name}
+                                                            />
+                                                            <AvatarFallback>
+                                                                {getInitials(
+                                                                    user.name,
+                                                                )}
+                                                            </AvatarFallback>
+                                                        </Avatar>
+                                                        <div>
+                                                            <div className="font-medium">
+                                                                {user.name}
+                                                            </div>
+                                                            <div className="text-xs text-muted-foreground">
+                                                                @{user.username}
+                                                            </div>
+                                                        </div>
                                                     </div>
                                                 </td>
                                                 <td className="py-4 pr-4 text-muted-foreground">
@@ -347,6 +377,28 @@ export default function UsersIndex({ users, roles }: Props) {
                                         required
                                     />
                                     <InputError message={form.errors.email} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="avatar">
+                                        Foto de perfil
+                                    </Label>
+                                    <Input
+                                        ref={avatarInput}
+                                        id="avatar"
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'avatar',
+                                                event.target.files?.[0] ?? null,
+                                            )
+                                        }
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        JPG, PNG o WebP; máximo 5 MB.
+                                    </p>
+                                    <InputError message={form.errors.avatar} />
                                 </div>
 
                                 <div className="grid gap-2">

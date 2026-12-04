@@ -27,6 +27,7 @@ class StoreUserRequest extends FormRequest
         return $this->user()?->hasPermissionTo('users.manage') ?? false;
     }
 
+    /** @return array<string, list<string|int|object>> */
     public function rules(): array
     {
         return [
@@ -40,6 +41,7 @@ class StoreUserRequest extends FormRequest
             ],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
             'password' => ['required', 'string', 'confirmed', Password::min(12)],
+            'avatar' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:5120'],
             'role_id' => [
                 'required',
                 'integer',

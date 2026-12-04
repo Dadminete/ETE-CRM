@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Http\Requests\Settings\UpdateProfileAvatarRequest;
+use App\Services\SupabasePrivateStorage;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,15 +32,35 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $user->fill($request->validated());
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
         }
 
-        $request->user()->save();
+        $user->save();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
+
+        return to_route('profile.edit');
+    }
+
+    public function updateAvatar(UpdateProfileAvatarRequest $request, SupabasePrivateStorage $storage): RedirectResponse
+    {
+        $user = $request->user();
+        $oldAvatarPath = $user->avatar_path;
+        $user->avatar_path = $storage->upload($request->file('avatar'), 'users');
+        $user->save();
+
+        if ($oldAvatarPath !== null) {
+            $storage->delete($oldAvatarPath);
+        }
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'La foto de perfil fue actualizada correctamente.',
+        ]);
 
         return to_route('profile.edit');
     }

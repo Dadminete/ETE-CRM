@@ -34,7 +34,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                     htmlFor="username"
                                     className="text-sm font-medium text-slate-700"
                                 >
-                                    Usuario
+                                    Usuario o correo electrónico
                                 </Label>
                                 <div className="relative">
                                     <UserRound
@@ -49,7 +49,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                         autoFocus
                                         tabIndex={1}
                                         autoComplete="username"
-                                        placeholder="Tu usuario"
+                                        placeholder="Usuario o correo"
                                         className="h-12 rounded-xl border-slate-200 bg-slate-50/60 pl-11 text-sm placeholder:text-slate-400 focus-visible:bg-white focus-visible:ring-blue-600/15"
                                     />
                                 </div>

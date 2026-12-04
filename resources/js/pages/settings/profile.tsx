@@ -1,4 +1,6 @@
-import { Form, Head, usePage } from '@inertiajs/react';
+import { Form, Head, useForm, usePage } from '@inertiajs/react';
+import { useInitials } from '@/hooks/use-initials';
+import { useRef, type FormEvent } from 'react';
 /* @chisel-email-verification */
 import { Link } from '@inertiajs/react';
 /* @end-chisel-email-verification */
@@ -7,6 +9,7 @@ import DeleteUser from '@/components/delete-user';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/profile';
@@ -31,6 +34,25 @@ export default function Profile(
     /* @end-chisel-email-verification */
 ) {
     const { auth } = usePage<PageProps>().props;
+    const getInitials = useInitials();
+    const avatarInput = useRef<HTMLInputElement>(null);
+    const avatarForm = useForm({
+        avatar: null as File | null,
+    });
+
+    function submitAvatar(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        avatarForm.post('/settings/profile/avatar', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                avatarForm.reset();
+                if (avatarInput.current) {
+                    avatarInput.current.value = '';
+                }
+            },
+        });
+    }
 
     return (
         <>
@@ -44,6 +66,50 @@ export default function Profile(
                     title="Profile"
                     description="Update your name and email address"
                 />
+
+                <form onSubmit={submitAvatar} className="space-y-4">
+                    <div className="grid gap-2">
+                        <Label htmlFor="avatar">Foto de perfil</Label>
+                        <div className="flex items-center gap-4">
+                            <Avatar className="size-16">
+                                <AvatarImage
+                                    src={auth.user.avatar ?? undefined}
+                                    alt={auth.user.name}
+                                />
+                                <AvatarFallback>
+                                    {getInitials(auth.user.name)}
+                                </AvatarFallback>
+                            </Avatar>
+                            <Input
+                                ref={avatarInput}
+                                id="avatar"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                onChange={(event) =>
+                                    avatarForm.setData(
+                                        'avatar',
+                                        event.target.files?.[0] ?? null,
+                                    )
+                                }
+                            />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            JPG, PNG o WebP; máximo 5 MB.
+                        </p>
+                        <InputError
+                            className="mt-2"
+                            message={avatarForm.errors.avatar}
+                        />
+                    </div>
+                    <Button
+                        disabled={
+                            avatarForm.processing ||
+                            avatarForm.data.avatar === null
+                        }
+                    >
+                        Guardar foto
+                    </Button>
+                </form>
 
                 <Form
                     {...ProfileController.update.form()}

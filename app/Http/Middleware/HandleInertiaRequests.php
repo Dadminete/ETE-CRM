@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
+use App\Services\SupabasePrivateStorage;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -35,12 +37,23 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+        $userData = null;
+
+        if ($user instanceof User) {
+            $userData = $user->makeHidden('avatar_path')->toArray();
+            $userData['avatar'] = $user->avatar_path !== null
+                ? app(SupabasePrivateStorage::class)->temporaryUrl($user->avatar_path)
+                : null;
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'user' => $request->user(),
-                'canViewUsers' => $request->user()?->hasPermissionTo('users.view') ?? false,
+                'user' => $userData,
+                'canViewUsers' => $user?->hasPermissionTo('users.view') ?? false,
+                'canViewClients' => $user?->hasPermissionTo('clients.view') ?? false,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

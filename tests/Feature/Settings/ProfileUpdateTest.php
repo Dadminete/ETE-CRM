@@ -4,6 +4,9 @@ namespace Tests\Feature\Settings;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Http;
+use Tests\Support\TestImage;
 use Tests\TestCase;
 
 class ProfileUpdateTest extends TestCase
@@ -41,6 +44,29 @@ class ProfileUpdateTest extends TestCase
         $this->assertSame('Test User', $user->name);
         $this->assertSame('test@example.com', $user->email);
         $this->assertNull($user->email_verified_at);
+    }
+
+    public function test_user_can_upload_a_private_profile_photo(): void
+    {
+        config([
+            'services.supabase.url' => 'https://project-ref.supabase.co',
+            'services.supabase.service_role_key' => 'test-storage-secret',
+            'services.supabase.storage_bucket' => 'ete-crm-private',
+        ]);
+        Http::fake(['*' => Http::response([], 200)]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post(route('profile.avatar.update'), [
+                'avatar' => TestImage::png('avatar.png'),
+            ])
+            ->assertRedirect(route('profile.edit'));
+
+        $this->assertStringStartsWith('users/', $user->refresh()->avatar_path);
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains(
+            $request->url(),
+            '/storage/v1/object/ete-crm-private/users/',
+        ));
     }
 
     public function test_email_is_normalized_and_username_remains_the_login_identifier()

@@ -33,11 +33,18 @@ servicios de internet. Este proyecto está separado del CRM actual.
 4. En una terminal ejecuta `npm run dev` y en otra `php artisan serve`.
 5. Abre <http://localhost:8000>.
 
+## Integración continua
+
+GitHub Actions ejecuta las verificaciones en cada push, pull request y también
+se puede iniciar manualmente desde la pestaña **Actions**. El flujo comprueba
+formato y lint de PHP y frontend, análisis estático PHPStan, tipos TypeScript,
+pruebas Laravel y el build de frontend. CI usa SQLite en memoria; no necesita ni
+debe recibir credenciales de Supabase.
+
 ## Inicio de sesión
 
-El acceso se hace con **usuario y contraseña**. El email sigue siendo obligatorio
-y único en cada cuenta para recuperación y notificaciones; no es el identificador
-de inicio de sesión. Los nombres de usuario se guardan en minúsculas y no
+El acceso se hace con **usuario o correo y contraseña**. El email sigue siendo
+obligatorio y único en cada cuenta para recuperación y notificaciones. Los nombres de usuario se guardan en minúsculas y no
 distinguen entre mayúsculas y minúsculas al entrar. El registro público está deshabilitado. En la primera ejecución, abre
 <http://127.0.0.1:8000/setup> desde el mismo equipo que ejecuta Laravel para
 crear el primer administrador. Esta pantalla está disponible solo mientras no
@@ -80,17 +87,97 @@ servidor; no se necesita la Data API de Supabase para el frontend.
 
 Configura las variables `DB_*` y `DB_SSLMODE=require` en el `.env` local usando
 los datos de conexión de Supabase. Nunca pegues la contraseña en el chat ni la
-incluyas en el frontend o en el repositorio. Después ejecuta:
+incluyas en el frontend o en el repositorio. Para una base vacía de desarrollo o
+preview, ejecuta las migraciones y la siembra inicial:
 
 ```powershell
 php artisan migrate --seed
 ```
 
 La siembra crea los roles Administrador, Operador y Solo lectura con permisos
-iniciales. Row Level Security está habilitado para las tablas nuevas y el acceso
-por Data API y las concesiones automáticas están deshabilitados. Las reglas de
-autorización de cada módulo deben aplicarse en sus rutas y políticas al
-implementarlos.
+iniciales. En una base que ya tiene datos, no repitas `--seed` a ciegas: revisa
+los cambios de la siembra antes de aplicarlos. Row Level Security está habilitado
+para las tablas nuevas y el acceso por Data API y las concesiones automáticas
+están deshabilitados. Las reglas de autorización de cada módulo deben aplicarse
+en sus rutas y políticas al implementarlos.
+
+### Fotos de usuarios y clientes
+
+Las fotos se guardan en un bucket **privado** de Supabase Storage y Laravel
+entrega URLs firmadas de corta duración. Crea el bucket configurado como privado
+en Supabase Storage (por defecto `ete-crm-private`) y define en el `.env` del
+servidor:
+
+```dotenv
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<clave-secreta-del-servidor>
+SUPABASE_STORAGE_BUCKET=ete-crm-private
+```
+
+La clave `SUPABASE_SERVICE_ROLE_KEY` solo debe existir en el servidor (por
+ejemplo, en variables de entorno de Vercel); nunca debe llevar prefijo `VITE_`,
+ni exponerse en React, Git o el navegador. Se aceptan imágenes JPG, PNG y WebP
+hasta 5 MB. Los objetos no son públicos; las URLs firmadas expiran en 15 minutos.
+Las fotos heredadas de clientes en `foto_url` se conservan.
+
+### Respaldos y cambios de esquema
+
+Antes de cada migración en una base con datos:
+
+1. Confirma que estás apuntando al proyecto y entorno correctos. No uses
+   credenciales de producción en pruebas ni en CI.
+2. Crea un respaldo lógico de PostgreSQL con `pg_dump` y guárdalo fuera del
+   repositorio, en un disco o almacenamiento privado con acceso restringido.
+   Instala las herramientas de línea de comandos de PostgreSQL y prepara
+   `SUPABASE_DB_URL` en la sesión local con la cadena de conexión correcta y
+   SSL; no la escribas en archivos del proyecto, comandos guardados ni chats.
+   Puedes usar el endpoint de conexión directa o el pooler de sesión de
+   Supabase si la red no permite la conexión directa.
+
+    En PowerShell:
+
+    ```powershell
+    $backupDirectory = Join-Path $env:USERPROFILE "ete-crm-backups"
+    New-Item -ItemType Directory -Force $backupDirectory | Out-Null
+    $backupFile = Join-Path $backupDirectory "ete-crm-$((Get-Date).ToString('yyyyMMdd-HHmm')).dump"
+    pg_dump --format=custom --no-owner --file="$backupFile" --dbname="$env:SUPABASE_DB_URL"
+    if ($LASTEXITCODE -ne 0) { throw "Falló pg_dump; no continúes con la migración." }
+    Get-Item $backupFile
+    ```
+
+    Para probar la copia, configura `SUPABASE_RESTORE_DB_URL` con la conexión a
+    una base de pruebas vacía y separada de la original, y restáurala allí:
+
+    ```powershell
+    if (-not $env:SUPABASE_RESTORE_DB_URL) { throw "Configura primero la base de restauración de pruebas." }
+    pg_restore --exit-on-error --no-owner --dbname="$env:SUPABASE_RESTORE_DB_URL" "$backupFile"
+    if ($LASTEXITCODE -ne 0) { throw "Falló la restauración de prueba." }
+    ```
+
+3. Prueba la migración primero en un proyecto/base de preview restaurado o
+   equivalente, y revisa las migraciones pendientes con
+   `php artisan migrate:status`. `php artisan migrate --pretend --force` permite
+   inspeccionar las consultas que Laravel ejecutaría sin aplicarlas, pero no
+   sustituye una prueba.
+4. Solo después de comprobar el respaldo y la prueba, despliega el código y
+   ejecuta `php artisan migrate --force` apuntando explícitamente al entorno
+   deseado. No ejecutes migraciones automáticamente al arrancar Vercel. Evita
+   cambios incompatibles que requieran que el nuevo código y el esquema cambien
+   al mismo tiempo.
+5. No ejecutes `migrate:rollback` ni restaures encima de la base original como
+   primer intento de recuperación: pueden borrar cambios posteriores. Restaura
+   primero el `.dump` en una base/proyecto separado y valida la aplicación y los
+   datos antes de decidir una recuperación.
+
+Para una base de producción con datos reales, usa como punto de partida un
+respaldo diario, 30 días de retención y una restauración de prueba trimestral;
+además, conserva uno antes de cada migración. Guarda las copias fuera de
+Supabase y del repositorio, cifradas y con acceso restringido. Comprueba en el
+panel de Supabase qué respaldos automáticos y recuperación a un punto en el
+tiempo incluye el plan contratado; no asumas que están habilitados ni que
+reemplazan una copia independiente. `pg_dump` respalda la base de datos, no los
+archivos de Storage; si la aplicación empieza a guardar archivos allí, define y
+prueba un respaldo separado para los buckets.
 
 ## Preview en Vercel
 
@@ -109,6 +196,8 @@ nunca en Git ni en el chat:
 - `APP_KEY`, generado localmente con `php artisan key:generate --show`.
 - `DB_CONNECTION=pgsql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`,
   `DB_PASSWORD` y `DB_SSLMODE=require`.
+- `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` y
+  `SUPABASE_STORAGE_BUCKET` para guardar fotos en el bucket privado.
 - `LOG_CHANNEL=stderr`, `SESSION_DRIVER=database`,
   `SESSION_SECURE_COOKIE=true`, `CACHE_STORE=database` y
   `QUEUE_CONNECTION=database`.
