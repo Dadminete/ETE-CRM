@@ -17,8 +17,8 @@ class StoreClientEquipmentRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user()?->hasPermissionTo('clients.manage')
-            && $this->user()?->hasPermissionTo('services.manage');
+        return $this->user()->hasPermissionTo('clients.manage')
+            && $this->user()->hasPermissionTo('services.manage');
     }
 
     /** @return array<string, list<string|object>> */

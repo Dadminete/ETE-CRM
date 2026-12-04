@@ -37,21 +37,25 @@ class Subscription extends Model
         'notas_servicio',
     ];
 
+    /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class, 'cliente_id');
     }
 
+    /** @return BelongsTo<Service, $this> */
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class, 'servicio_id');
     }
 
+    /** @return BelongsTo<Plan, $this> */
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class, 'plan_id');
     }
 
+    /** @return HasMany<ClientEquipment, $this> */
     public function equipments(): HasMany
     {
         return $this->hasMany(ClientEquipment::class, 'suscripcion_id');

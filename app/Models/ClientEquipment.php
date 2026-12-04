@@ -42,11 +42,13 @@ class ClientEquipment extends Model
         'foto_cpe_path',
     ];
 
+    /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class, 'cliente_id');
     }
 
+    /** @return BelongsTo<Subscription, $this> */
     public function subscription(): BelongsTo
     {
         return $this->belongsTo(Subscription::class, 'suscripcion_id');

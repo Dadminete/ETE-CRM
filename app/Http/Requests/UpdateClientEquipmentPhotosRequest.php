@@ -16,8 +16,8 @@ class UpdateClientEquipmentPhotosRequest extends FormRequest
         return $client instanceof Client
             && $equipment instanceof ClientEquipment
             && $equipment->cliente_id === $client->id
-            && ($this->user()?->hasPermissionTo('clients.manage') ?? false)
-            && ($this->user()?->hasPermissionTo('services.manage') ?? false);
+            && $this->user()->hasPermissionTo('clients.manage')
+            && $this->user()->hasPermissionTo('services.manage');
     }
 
     /** @return array<string, list<string>> */

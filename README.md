@@ -11,7 +11,7 @@ servicios de internet. Este proyecto está separado del CRM actual.
 
 ## Requisitos
 
-- PHP 8.3 o posterior y Composer
+- PHP 8.4 o posterior y Composer
 - Node.js y npm
 - PostgreSQL
 

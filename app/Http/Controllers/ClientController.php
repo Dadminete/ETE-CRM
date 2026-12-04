@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
 use App\Http\Requests\UpdateClientStatusRequest;
-use App\Http\Requests\StoreClientRequest;
 use App\Models\Client;
 use App\Services\ClientPhotoUrl;
 use App\Services\SupabasePrivateStorage;
@@ -206,5 +206,4 @@ class ClientController extends Controller
 
         return to_route($route, $allowedQuery);
     }
-
 }
