@@ -55,6 +55,9 @@ jobs:
       - name: Check frontend formatting and lint
         run: npm run check
 
+      - name: Generate Wayfinder resources
+        run: php artisan wayfinder:generate --with-form --no-interaction
+
       - name: Check TypeScript types
         run: npm run types:check
 
