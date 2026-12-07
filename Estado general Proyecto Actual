@@ -1,0 +1,58 @@
+Estado general
+El proyecto tiene una base sólida de autenticación y administración:
+
+Laravel 13, Fortify, Inertia y React funcionan.
+Roles y permisos están implementados.
+55 pruebas pasan, 2 se omiten.
+Frontend: formato, lint y TypeScript pasan.
+PHPStan pasa.
+El build de producción genera correctamente.
+Lo que falta para considerarlo un CRM completo
+Prioridad alta
+Módulos CRM sin implementar
+
+Solamente existen tablas para clientes, facturas y pagos.
+Faltan modelos, controladores, rutas, formularios y vistas CRUD.
+No hay estructuras equivalentes para servicios ni routers.
+Referencias:
+Migración de clientes y facturación
+Permisos de servicios y red
+Dashboard completamente placeholder
+
+dashboard.tsx muestra patrones gráficos sin datos reales ni permisos.
+Falta KPIs de clientes, facturas vencidas, pagos, servicios y deuda.
+Administración de roles incompleta
+
+Solo se crea un usuario y se le asigna un rol.
+No existe interfaz para cambiar roles, desactivar usuarios, reasignar permisos ni gestionar expiraciones.
+Tampoco existe administración de roles/políticas pese a que el permiso roles.manage ya está sembrado.
+Faltan operaciones sobre usuarios
+
+Actualmente solo se pueden listar y crear usuarios.
+UserController.php no tiene editar, desactivar, resetear ni eliminar cuentas.
+routes/web.php tampoco define estas rutas.
+Prioridad media
+Políticas de autorización incompletas
+
+Las rutas de clientes, facturas, pagos y servicios no existen.
+Cuando se implementen, conviene usar Policies/Gates además de comprobaciones manuales.
+Correo y recuperación no están configurados para producción
+
+Actualmente MAIL_MAILER=log.
+Falta configurar SMTP y pruebas de entrega.
+Colas y archivos persistentes
+
+Laravel tiene cola database, pero no hay workers ni jobs definidos.
+public/storage no está vinculado.
+Los PDF, comprobantes o documentos requerirán almacenamiento persistente; no es suficiente el filesystem local efímero.
+Dashboard puede incluir datos aunque el rol no tenga permiso
+
+La ruta solo exige autenticación y verificación.
+Después conviene exigir dashboard.view y limitar datos por cada permiso.
+Riesgos menores
+Falta CI/CD con ejecución automática de tests, lint, PHPStan y build.
+No se documenta una estrategia de respaldos y migraciones en Supabase.
+Faltan factories/modelos de clientes, facturas y pagos.
+Faltan auditoría de cambios críticos y registro de quién creó o modificó registros.
+Faltan índices adicionales para búsquedas por nombre, teléfono, estado y vencimiento.
+La integración MikroTik está documentada como pendiente y no existe configuración segura para routers.

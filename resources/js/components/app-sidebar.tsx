@@ -167,9 +167,9 @@ const sidebarNavItems: SidebarNavItem[] = [
         title: 'Servicios',
         icon: Package,
         children: [
-            { title: 'Categorías', disabled: true },
-            { title: 'Planes', disabled: true },
-            { title: 'Servicios', disabled: true },
+            { title: 'Categorías', href: '/services/categories' },
+            { title: 'Planes', href: '/services/plans' },
+            { title: 'Servicios', href: '/services' },
         ],
     },
 ];
@@ -183,6 +183,10 @@ export function AppSidebar() {
 
         if (item.title === 'Seguridad') {
             return auth.canViewUsers;
+        }
+
+        if (item.title === 'Servicios') {
+            return auth.canViewServices;
         }
 
         return true;

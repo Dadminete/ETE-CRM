@@ -37,6 +37,7 @@ class ClientEquipmentServicesController extends Controller
         ]);
         $search = trim($filters['search'] ?? '');
         $query = Client::query()
+            ->whereRaw('LOWER(estado) = ?', ['activo'])
             ->withCount('subscriptions')
             ->withCount([
                 'subscriptions as active_subscriptions_count' => fn (Builder $query) => $query

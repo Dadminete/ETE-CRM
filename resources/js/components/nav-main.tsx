@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { ChevronDown } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import {
     Collapsible,
     CollapsibleContent,
@@ -25,7 +26,19 @@ export function NavMain({
     items: SidebarNavItem[];
     title?: string;
 }) {
-    const { isCurrentOrParentUrl, isCurrentUrl } = useCurrentUrl();
+    const { currentUrl, isCurrentOrParentUrl, isCurrentUrl } = useCurrentUrl();
+    const activeMenu = items.find((item) =>
+        item.children?.some(
+            (child) => child.href && isCurrentOrParentUrl(child.href),
+        ),
+    );
+    const [openMenu, setOpenMenu] = useState<string | null>(
+        activeMenu?.title ?? null,
+    );
+
+    useEffect(() => {
+        setOpenMenu(activeMenu?.title ?? null);
+    }, [activeMenu?.title, currentUrl]);
 
     return (
         <SidebarGroup className="px-2 py-0">
@@ -33,16 +46,14 @@ export function NavMain({
             <SidebarMenu>
                 {items.map((item) => {
                     if (item.children?.length) {
-                        const hasActiveChild = item.children.some(
-                            (child) =>
-                                child.href && isCurrentOrParentUrl(child.href),
-                        );
-
                         return (
                             <Collapsible
                                 key={item.title}
                                 asChild
-                                defaultOpen={hasActiveChild}
+                                open={openMenu === item.title}
+                                onOpenChange={(open) =>
+                                    setOpenMenu(open ? item.title : null)
+                                }
                             >
                                 <SidebarMenuItem>
                                     <CollapsibleTrigger asChild>

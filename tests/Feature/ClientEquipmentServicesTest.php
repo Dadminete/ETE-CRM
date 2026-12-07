@@ -62,6 +62,31 @@ class ClientEquipmentServicesTest extends TestCase
                 ->where('clients.data.0.equipments_count', 1));
     }
 
+    public function test_client_directory_only_lists_active_clients(): void
+    {
+        $administrator = $this->createAdministrator();
+        $activeClient = $this->createClient('CLI-EQUIPMENT-ACTIVE');
+        $activeClient->update(['nombre' => 'Ana']);
+        $uppercaseActiveClient = $this->createClient('CLI-EQUIPMENT-ACTIVE-UPPER');
+        $uppercaseActiveClient->update([
+            'nombre' => 'Beatriz',
+            'estado' => 'ACTIVO',
+        ]);
+        $inactiveClient = $this->createClient('CLI-EQUIPMENT-INACTIVE');
+        $inactiveClient->update([
+            'nombre' => 'Carlos',
+            'estado' => 'inactivo',
+        ]);
+
+        $this->actingAs($administrator)
+            ->get(route('clients.equipment-services.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clients.total', 2)
+                ->where('clients.data.0.codigo_cliente', $activeClient->codigo_cliente)
+                ->where('clients.data.1.codigo_cliente', $uppercaseActiveClient->codigo_cliente));
+    }
+
     public function test_client_detail_lists_services_plans_and_equipment(): void
     {
         $administrator = $this->createAdministrator();

@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Cable, ImagePlus, Plus, Router, Wifi } from 'lucide-react';
+import { ArrowLeft, Cable, Plus, Router, Wifi } from 'lucide-react';
 import { useRef, type FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -95,11 +95,6 @@ type EquipmentFormData = {
     cpe_photo: File | null;
 };
 
-type EquipmentPhotoFormData = {
-    wifi_photo: File | null;
-    cpe_photo: File | null;
-};
-
 type Props = {
     client: ClientInfo;
     subscriptions: SubscriptionRow[];
@@ -138,25 +133,186 @@ function statusClass(status: string): string {
         : 'border-amber-200 bg-amber-50 text-amber-800';
 }
 
-function EquipmentPhotoUpload({
+type EquipmentGroup = {
+    key: string;
+    records: EquipmentRow[];
+};
+
+function normalizeEquipmentValue(value: string | null): string {
+    return (value ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+}
+
+function groupEquipments(equipments: EquipmentRow[]): EquipmentGroup[] {
+    const groups = new Map<string, EquipmentRow[]>();
+
+    for (const equipment of equipments) {
+        const type = normalizeEquipmentValue(equipment.tipo);
+        const brand = normalizeEquipmentValue(equipment.marca);
+        const model = normalizeEquipmentValue(equipment.modelo);
+        const identity = [
+            type,
+            brand,
+            model,
+            normalizeEquipmentValue(equipment.numero_serie),
+            normalizeEquipmentValue(equipment.mac_address),
+            normalizeEquipmentValue(equipment.fecha_instalacion),
+            equipment.suscripcion_id ?? '',
+            normalizeEquipmentValue(equipment.estado),
+        ];
+        const key =
+            type && brand && model
+                ? JSON.stringify(identity)
+                : `individual:${equipment.id}`;
+        const records = groups.get(key) ?? [];
+        records.push(equipment);
+        groups.set(key, records);
+    }
+
+    return Array.from(groups, ([key, records]) => ({ key, records }));
+}
+
+function uniqueEquipmentValues(values: Array<string | null>): string[] {
+    const uniqueValues = new Map<string, string>();
+
+    for (const value of values) {
+        const trimmedValue = value?.trim();
+        const normalizedValue = normalizeEquipmentValue(trimmedValue ?? null);
+
+        if (trimmedValue && normalizedValue) {
+            uniqueValues.set(normalizedValue, trimmedValue);
+        }
+    }
+
+    return Array.from(uniqueValues.values());
+}
+
+function photoIdentity(url: string): string {
+    return url.split(/[?#]/, 1)[0];
+}
+
+function uniquePhotoUrls(urls: Array<string | null>): string[] {
+    const seen = new Set<string>();
+
+    return urls.filter((url): url is string => {
+        if (url === null) {
+            return false;
+        }
+
+        const identity = photoIdentity(url);
+        if (seen.has(identity)) {
+            return false;
+        }
+
+        seen.add(identity);
+        return true;
+    });
+}
+
+function EquipmentPhotoSet({
+    equipmentName,
+    kind,
+    label,
+    urls,
+}: {
+    equipmentName: string;
+    kind: 'wifi' | 'cpe';
+    label: string;
+    urls: string[];
+}) {
+    const photos: Array<string | null> = urls.length > 0 ? urls : [null];
+
+    return (
+        <div className="grid gap-2">
+            <p className="text-sm font-medium">
+                {label}
+                {urls.length > 1 ? ` (${urls.length})` : ''}
+            </p>
+            <div
+                className={`grid gap-2 ${urls.length > 1 ? 'grid-cols-2' : ''}`}
+            >
+                {photos.map((url, index) => (
+                    <Avatar
+                        key={`${kind}-${url ?? 'empty'}-${index}`}
+                        className="h-32 w-full rounded-md border bg-muted/30"
+                    >
+                        <AvatarImage
+                            src={url ?? undefined}
+                            alt={`${label} de ${equipmentName}`}
+                            className="object-contain"
+                        />
+                        <AvatarFallback className="w-full rounded-md bg-muted/30 text-muted-foreground">
+                            {kind === 'wifi' ? (
+                                <Router className="size-8" />
+                            ) : (
+                                <Cable className="size-8" />
+                            )}
+                        </AvatarFallback>
+                    </Avatar>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+function EquipmentPhotos({ records }: { records: EquipmentRow[] }) {
+    const equipmentName = records[0].tipo;
+    const wifiPhotos = uniquePhotoUrls(
+        records.map((equipment) => equipment.wifi_photo_url),
+    );
+    const wifiPhotoIdentities = new Set(wifiPhotos.map(photoIdentity));
+    const cpePhotos = uniquePhotoUrls(
+        records.map((equipment) => equipment.cpe_photo_url),
+    ).filter((url) => !wifiPhotoIdentities.has(photoIdentity(url)));
+
+    return (
+        <div className="mt-4 border-t pt-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+                <EquipmentPhotoSet
+                    equipmentName={equipmentName}
+                    kind="wifi"
+                    label="Equipo WiFi"
+                    urls={wifiPhotos}
+                />
+                <EquipmentPhotoSet
+                    equipmentName={equipmentName}
+                    kind="cpe"
+                    label="CPE"
+                    urls={cpePhotos}
+                />
+            </div>
+        </div>
+    );
+}
+
+function EquipmentRegistrationForm({
     clientId,
-    equipment,
-    canManage,
+    subscriptions,
 }: {
     clientId: string;
-    equipment: EquipmentRow;
-    canManage: boolean;
+    subscriptions: SubscriptionRow[];
 }) {
-    const form = useForm<EquipmentPhotoFormData>({
+    const wifiPhotoInput = useRef<HTMLInputElement>(null);
+    const cpePhotoInput = useRef<HTMLInputElement>(null);
+    const form = useForm<EquipmentFormData>({
+        suscripcion_id: '',
+        tipo: '',
+        marca: '',
+        modelo: '',
+        numero_serie: '',
+        mac_address: '',
+        fecha_instalacion: '',
+        notas: '',
         wifi_photo: null,
         cpe_photo: null,
     });
-    const wifiPhotoInput = useRef<HTMLInputElement>(null);
-    const cpePhotoInput = useRef<HTMLInputElement>(null);
 
     function submit(event: FormEvent<HTMLFormElement>): void {
         event.preventDefault();
-        form.post(`/clients/${clientId}/equipment/${equipment.id}/photos`, {
+        form.post(`/clients/${clientId}/equipment`, {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
@@ -172,44 +328,130 @@ function EquipmentPhotoUpload({
     }
 
     return (
-        <div className="mt-4 border-t pt-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid gap-2">
-                    <p className="text-sm font-medium">Equipo WiFi</p>
-                    <Avatar className="h-32 w-full rounded-md border bg-muted/30">
-                        <AvatarImage
-                            src={equipment.wifi_photo_url ?? undefined}
-                            alt={`Equipo WiFi de ${equipment.tipo}`}
-                            className="object-contain"
-                        />
-                        <AvatarFallback className="w-full rounded-md bg-muted/30 text-muted-foreground">
-                            <Router className="size-8" />
-                        </AvatarFallback>
-                    </Avatar>
+        <div className="rounded-lg border bg-muted/20 p-4">
+            <h2 className="mb-3 font-medium">Registrar equipo</h2>
+            <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+                <div className="grid gap-1.5">
+                    <Label htmlFor="equipment-type">Tipo *</Label>
+                    <Input
+                        id="equipment-type"
+                        value={form.data.tipo}
+                        onChange={(event) =>
+                            form.setData('tipo', event.target.value)
+                        }
+                        placeholder="ONT, router, antena..."
+                        required
+                    />
+                    <InputError message={form.errors.tipo} />
                 </div>
-                <div className="grid gap-2">
-                    <p className="text-sm font-medium">CPE</p>
-                    <Avatar className="h-32 w-full rounded-md border bg-muted/30">
-                        <AvatarImage
-                            src={equipment.cpe_photo_url ?? undefined}
-                            alt={`CPE de ${equipment.tipo}`}
-                            className="object-contain"
-                        />
-                        <AvatarFallback className="w-full rounded-md bg-muted/30 text-muted-foreground">
-                            <Cable className="size-8" />
-                        </AvatarFallback>
-                    </Avatar>
+                <div className="grid gap-1.5">
+                    <Label htmlFor="equipment-brand">Marca</Label>
+                    <Input
+                        id="equipment-brand"
+                        value={form.data.marca}
+                        onChange={(event) =>
+                            form.setData('marca', event.target.value)
+                        }
+                    />
+                    <InputError message={form.errors.marca} />
                 </div>
-            </div>
-            {canManage && (
-                <form onSubmit={submit} className="mt-4 grid gap-3">
+                <div className="grid gap-1.5">
+                    <Label htmlFor="equipment-model">Modelo</Label>
+                    <Input
+                        id="equipment-model"
+                        value={form.data.modelo}
+                        onChange={(event) =>
+                            form.setData('modelo', event.target.value)
+                        }
+                    />
+                    <InputError message={form.errors.modelo} />
+                </div>
+                <div className="grid gap-1.5">
+                    <Label htmlFor="equipment-serial">Número de serie</Label>
+                    <Input
+                        id="equipment-serial"
+                        value={form.data.numero_serie}
+                        onChange={(event) =>
+                            form.setData('numero_serie', event.target.value)
+                        }
+                    />
+                    <InputError message={form.errors.numero_serie} />
+                </div>
+                <div className="grid gap-1.5">
+                    <Label htmlFor="equipment-mac">Dirección MAC</Label>
+                    <Input
+                        id="equipment-mac"
+                        value={form.data.mac_address}
+                        onChange={(event) =>
+                            form.setData('mac_address', event.target.value)
+                        }
+                        placeholder="AA:BB:CC:DD:EE:FF"
+                    />
+                    <InputError message={form.errors.mac_address} />
+                </div>
+                <div className="grid gap-1.5">
+                    <Label htmlFor="equipment-install-date">
+                        Fecha de instalación
+                    </Label>
+                    <Input
+                        id="equipment-install-date"
+                        type="date"
+                        value={form.data.fecha_instalacion}
+                        onChange={(event) =>
+                            form.setData(
+                                'fecha_instalacion',
+                                event.target.value,
+                            )
+                        }
+                    />
+                    <InputError message={form.errors.fecha_instalacion} />
+                </div>
+                <div className="grid gap-1.5 md:col-span-2">
+                    <Label htmlFor="equipment-subscription">
+                        Suscripción relacionada
+                    </Label>
+                    <select
+                        id="equipment-subscription"
+                        value={form.data.suscripcion_id}
+                        onChange={(event) =>
+                            form.setData('suscripcion_id', event.target.value)
+                        }
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                    >
+                        <option value="">Sin suscripción relacionada</option>
+                        {subscriptions.map((subscription) => (
+                            <option
+                                key={subscription.id}
+                                value={subscription.id}
+                            >
+                                {subscription.numero_contrato} ·{' '}
+                                {subscription.servicio ??
+                                    subscription.plan ??
+                                    'Servicio'}
+                            </option>
+                        ))}
+                    </select>
+                    <InputError message={form.errors.suscripcion_id} />
+                </div>
+                <div className="grid gap-1.5 md:col-span-2">
+                    <Label htmlFor="equipment-notes">Notas</Label>
+                    <Input
+                        id="equipment-notes"
+                        value={form.data.notas}
+                        onChange={(event) =>
+                            form.setData('notas', event.target.value)
+                        }
+                    />
+                    <InputError message={form.errors.notas} />
+                </div>
+                <div className="grid gap-3 md:col-span-2 md:grid-cols-2">
                     <div className="grid gap-1.5">
-                        <Label htmlFor={`wifi-photo-${equipment.id}`}>
-                            Subir foto WiFi
+                        <Label htmlFor="new-equipment-wifi-photo">
+                            Foto WiFi
                         </Label>
                         <Input
                             ref={wifiPhotoInput}
-                            id={`wifi-photo-${equipment.id}`}
+                            id="new-equipment-wifi-photo"
                             type="file"
                             accept="image/jpeg,image/png,image/webp"
                             onChange={(event) =>
@@ -222,12 +464,12 @@ function EquipmentPhotoUpload({
                         <InputError message={form.errors.wifi_photo} />
                     </div>
                     <div className="grid gap-1.5">
-                        <Label htmlFor={`cpe-photo-${equipment.id}`}>
-                            Subir foto CPE
+                        <Label htmlFor="new-equipment-cpe-photo">
+                            Foto CPE
                         </Label>
                         <Input
                             ref={cpePhotoInput}
-                            id={`cpe-photo-${equipment.id}`}
+                            id="new-equipment-cpe-photo"
                             type="file"
                             accept="image/jpeg,image/png,image/webp"
                             onChange={(event) =>
@@ -239,21 +481,14 @@ function EquipmentPhotoUpload({
                         />
                         <InputError message={form.errors.cpe_photo} />
                     </div>
-                    <div>
-                        <Button
-                            type="submit"
-                            variant="outline"
-                            disabled={
-                                form.processing ||
-                                (!form.data.wifi_photo && !form.data.cpe_photo)
-                            }
-                        >
-                            <ImagePlus className="size-4" />
-                            Guardar fotos
-                        </Button>
-                    </div>
-                </form>
-            )}
+                </div>
+                <div className="md:col-span-2">
+                    <Button type="submit" disabled={form.processing}>
+                        <Plus className="size-4" />
+                        Guardar equipo
+                    </Button>
+                </div>
+            </form>
         </div>
     );
 }
@@ -266,8 +501,7 @@ export default function ClientEquipmentServicesShow({
     plans,
     canManage,
 }: Props) {
-    const equipmentWifiInput = useRef<HTMLInputElement>(null);
-    const equipmentCpeInput = useRef<HTMLInputElement>(null);
+    const equipmentGroups = groupEquipments(equipments);
     const subscriptionForm = useForm<SubscriptionFormData>({
         servicio_id: '',
         plan_id: '',
@@ -277,41 +511,12 @@ export default function ClientEquipmentServicesShow({
         dia_facturacion: '1',
         notas_servicio: '',
     });
-    const equipmentForm = useForm<EquipmentFormData>({
-        suscripcion_id: '',
-        tipo: '',
-        marca: '',
-        modelo: '',
-        numero_serie: '',
-        mac_address: '',
-        fecha_instalacion: '',
-        notas: '',
-        wifi_photo: null,
-        cpe_photo: null,
-    });
 
     function submitSubscription(event: FormEvent<HTMLFormElement>): void {
         event.preventDefault();
         subscriptionForm.post(`/clients/${client.id}/subscriptions`, {
             preserveScroll: true,
             onSuccess: () => subscriptionForm.reset(),
-        });
-    }
-
-    function submitEquipment(event: FormEvent<HTMLFormElement>): void {
-        event.preventDefault();
-        equipmentForm.post(`/clients/${client.id}/equipment`, {
-            forceFormData: true,
-            preserveScroll: true,
-            onSuccess: () => {
-                equipmentForm.reset();
-                if (equipmentWifiInput.current) {
-                    equipmentWifiInput.current.value = '';
-                }
-                if (equipmentCpeInput.current) {
-                    equipmentCpeInput.current.value = '';
-                }
-            },
         });
     }
 
@@ -726,6 +931,12 @@ export default function ClientEquipmentServicesShow({
                                     )}
                                 </div>
                             )}
+                            {canManage && (
+                                <EquipmentRegistrationForm
+                                    clientId={client.id}
+                                    subscriptions={subscriptions}
+                                />
+                            )}
                         </CardContent>
                     </Card>
 
@@ -736,369 +947,118 @@ export default function ClientEquipmentServicesShow({
                                 <CardTitle>Equipos del cliente</CardTitle>
                             </div>
                             <CardDescription>
-                                {equipments.length} equipos registrados
+                                {equipmentGroups.length === equipments.length
+                                    ? `${equipments.length} ${equipments.length === 1 ? 'equipo registrado' : 'equipos registrados'}`
+                                    : `${equipmentGroups.length} elementos mostrados de ${equipments.length} registros`}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-5">
                             <div className="space-y-3">
-                                {equipments.map((equipment) => (
-                                    <div
-                                        key={equipment.id}
-                                        className="rounded-lg border p-3"
-                                    >
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="flex min-w-0 items-start gap-2">
-                                                <Cable className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                                                <div className="min-w-0">
-                                                    <p className="font-medium">
-                                                        {equipment.tipo}
-                                                        {equipment.marca
-                                                            ? ` · ${equipment.marca}`
-                                                            : ''}
-                                                        {equipment.modelo
-                                                            ? ` ${equipment.modelo}`
-                                                            : ''}
-                                                    </p>
-                                                    <p className="mt-1 text-xs break-all text-muted-foreground">
-                                                        Serie:{' '}
-                                                        {equipment.numero_serie ??
-                                                            '—'}
-                                                        {' · '}
-                                                        MAC:{' '}
-                                                        {equipment.mac_address ??
-                                                            '—'}
-                                                    </p>
-                                                    <p className="mt-1 text-xs text-muted-foreground">
-                                                        Instalado:{' '}
-                                                        {formatDate(
-                                                            equipment.fecha_instalacion,
+                                {equipmentGroups.map(({ key, records }) => {
+                                    const equipment = records[0];
+                                    const serialNumbers = uniqueEquipmentValues(
+                                        records.map(
+                                            (record) => record.numero_serie,
+                                        ),
+                                    );
+                                    const macAddresses = uniqueEquipmentValues(
+                                        records.map(
+                                            (record) => record.mac_address,
+                                        ),
+                                    );
+                                    const installationDates =
+                                        uniqueEquipmentValues(
+                                            records.map(
+                                                (record) =>
+                                                    record.fecha_instalacion,
+                                            ),
+                                        );
+                                    const contracts = uniqueEquipmentValues(
+                                        records.map(
+                                            (record) => record.contrato,
+                                        ),
+                                    );
+                                    const notes = uniqueEquipmentValues(
+                                        records.map((record) => record.notas),
+                                    );
+
+                                    return (
+                                        <div
+                                            key={key}
+                                            className="rounded-lg border p-3"
+                                        >
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="flex min-w-0 items-start gap-2">
+                                                    <Cable className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                                    <div className="min-w-0">
+                                                        <p className="font-medium">
+                                                            {equipment.tipo}
+                                                            {equipment.marca
+                                                                ? ` · ${equipment.marca}`
+                                                                : ''}
+                                                            {equipment.modelo
+                                                                ? ` ${equipment.modelo}`
+                                                                : ''}
+                                                        </p>
+                                                        <p className="mt-1 text-xs break-all text-muted-foreground">
+                                                            Serie:{' '}
+                                                            {serialNumbers.join(
+                                                                ', ',
+                                                            ) || '—'}
+                                                            {' · '}
+                                                            MAC:{' '}
+                                                            {macAddresses.join(
+                                                                ', ',
+                                                            ) || '—'}
+                                                        </p>
+                                                        <p className="mt-1 text-xs text-muted-foreground">
+                                                            Instalado:{' '}
+                                                            {installationDates
+                                                                .map(formatDate)
+                                                                .join(', ') ||
+                                                                '—'}
+                                                            {contracts.length >
+                                                            0
+                                                                ? ` · ${contracts.join(', ')}`
+                                                                : ''}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex shrink-0 flex-col items-end gap-1">
+                                                    <Badge
+                                                        variant="outline"
+                                                        className={statusClass(
+                                                            equipment.estado,
                                                         )}
-                                                        {equipment.contrato
-                                                            ? ` · ${equipment.contrato}`
-                                                            : ''}
-                                                    </p>
+                                                    >
+                                                        {equipment.estado}
+                                                    </Badge>
+                                                    {records.length > 1 && (
+                                                        <Badge variant="secondary">
+                                                            {records.length}{' '}
+                                                            registros agrupados
+                                                        </Badge>
+                                                    )}
                                                 </div>
                                             </div>
-                                            <Badge
-                                                variant="outline"
-                                                className={statusClass(
-                                                    equipment.estado,
-                                                )}
-                                            >
-                                                {equipment.estado}
-                                            </Badge>
+                                            {notes.length > 0 && (
+                                                <p className="mt-2 border-t pt-2 text-sm text-muted-foreground">
+                                                    {notes.join(' · ')}
+                                                </p>
+                                            )}
+                                            <EquipmentPhotos
+                                                records={records}
+                                            />
                                         </div>
-                                        {equipment.notas && (
-                                            <p className="mt-2 border-t pt-2 text-sm text-muted-foreground">
-                                                {equipment.notas}
-                                            </p>
-                                        )}
-                                        <EquipmentPhotoUpload
-                                            clientId={client.id}
-                                            equipment={equipment}
-                                            canManage={canManage}
-                                        />
-                                    </div>
-                                ))}
-                                {equipments.length === 0 && (
+                                    );
+                                })}
+                                {equipmentGroups.length === 0 && (
                                     <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
                                         Este cliente aún no tiene equipos
                                         registrados.
                                     </p>
                                 )}
                             </div>
-
-                            {canManage && (
-                                <div className="rounded-lg border bg-muted/20 p-4">
-                                    <h2 className="mb-3 font-medium">
-                                        Registrar equipo
-                                    </h2>
-                                    <form
-                                        onSubmit={submitEquipment}
-                                        className="grid gap-3"
-                                    >
-                                        <div className="grid gap-3 sm:grid-cols-2">
-                                            <div className="grid gap-1.5">
-                                                <Label htmlFor="equipment-type">
-                                                    Tipo *
-                                                </Label>
-                                                <Input
-                                                    id="equipment-type"
-                                                    value={
-                                                        equipmentForm.data.tipo
-                                                    }
-                                                    onChange={(event) =>
-                                                        equipmentForm.setData(
-                                                            'tipo',
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                    placeholder="ONT, router, antena..."
-                                                />
-                                                <InputError
-                                                    message={
-                                                        equipmentForm.errors
-                                                            .tipo
-                                                    }
-                                                />
-                                            </div>
-                                            <div className="grid gap-1.5">
-                                                <Label htmlFor="equipment-brand">
-                                                    Marca
-                                                </Label>
-                                                <Input
-                                                    id="equipment-brand"
-                                                    value={
-                                                        equipmentForm.data.marca
-                                                    }
-                                                    onChange={(event) =>
-                                                        equipmentForm.setData(
-                                                            'marca',
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                />
-                                                <InputError
-                                                    message={
-                                                        equipmentForm.errors
-                                                            .marca
-                                                    }
-                                                />
-                                            </div>
-                                        </div>
-                                        <div className="grid gap-3 sm:grid-cols-2">
-                                            <div className="grid gap-1.5">
-                                                <Label htmlFor="equipment-model">
-                                                    Modelo
-                                                </Label>
-                                                <Input
-                                                    id="equipment-model"
-                                                    value={
-                                                        equipmentForm.data
-                                                            .modelo
-                                                    }
-                                                    onChange={(event) =>
-                                                        equipmentForm.setData(
-                                                            'modelo',
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                />
-                                                <InputError
-                                                    message={
-                                                        equipmentForm.errors
-                                                            .modelo
-                                                    }
-                                                />
-                                            </div>
-                                            <div className="grid gap-1.5">
-                                                <Label htmlFor="equipment-serial">
-                                                    Número de serie
-                                                </Label>
-                                                <Input
-                                                    id="equipment-serial"
-                                                    value={
-                                                        equipmentForm.data
-                                                            .numero_serie
-                                                    }
-                                                    onChange={(event) =>
-                                                        equipmentForm.setData(
-                                                            'numero_serie',
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                />
-                                                <InputError
-                                                    message={
-                                                        equipmentForm.errors
-                                                            .numero_serie
-                                                    }
-                                                />
-                                            </div>
-                                        </div>
-                                        <div className="grid gap-3 sm:grid-cols-2">
-                                            <div className="grid gap-1.5">
-                                                <Label htmlFor="equipment-mac">
-                                                    Dirección MAC
-                                                </Label>
-                                                <Input
-                                                    id="equipment-mac"
-                                                    value={
-                                                        equipmentForm.data
-                                                            .mac_address
-                                                    }
-                                                    onChange={(event) =>
-                                                        equipmentForm.setData(
-                                                            'mac_address',
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                    placeholder="AA:BB:CC:DD:EE:FF"
-                                                />
-                                                <InputError
-                                                    message={
-                                                        equipmentForm.errors
-                                                            .mac_address
-                                                    }
-                                                />
-                                            </div>
-                                            <div className="grid gap-1.5">
-                                                <Label htmlFor="equipment-install-date">
-                                                    Fecha de instalación
-                                                </Label>
-                                                <Input
-                                                    id="equipment-install-date"
-                                                    type="date"
-                                                    value={
-                                                        equipmentForm.data
-                                                            .fecha_instalacion
-                                                    }
-                                                    onChange={(event) =>
-                                                        equipmentForm.setData(
-                                                            'fecha_instalacion',
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                />
-                                                <InputError
-                                                    message={
-                                                        equipmentForm.errors
-                                                            .fecha_instalacion
-                                                    }
-                                                />
-                                            </div>
-                                        </div>
-                                        <div className="grid gap-1.5">
-                                            <Label htmlFor="equipment-subscription">
-                                                Suscripción relacionada
-                                            </Label>
-                                            <select
-                                                id="equipment-subscription"
-                                                value={
-                                                    equipmentForm.data
-                                                        .suscripcion_id
-                                                }
-                                                onChange={(event) =>
-                                                    equipmentForm.setData(
-                                                        'suscripcion_id',
-                                                        event.target.value,
-                                                    )
-                                                }
-                                                className="h-9 rounded-md border bg-background px-3 text-sm"
-                                            >
-                                                <option value="">
-                                                    Sin suscripción relacionada
-                                                </option>
-                                                {subscriptions.map(
-                                                    (subscription) => (
-                                                        <option
-                                                            key={
-                                                                subscription.id
-                                                            }
-                                                            value={
-                                                                subscription.id
-                                                            }
-                                                        >
-                                                            {
-                                                                subscription.numero_contrato
-                                                            }{' '}
-                                                            ·{' '}
-                                                            {subscription.servicio ??
-                                                                subscription.plan ??
-                                                                'Servicio'}
-                                                        </option>
-                                                    ),
-                                                )}
-                                            </select>
-                                            <InputError
-                                                message={
-                                                    equipmentForm.errors
-                                                        .suscripcion_id
-                                                }
-                                            />
-                                        </div>
-                                        <div className="grid gap-1.5">
-                                            <Label htmlFor="equipment-notes">
-                                                Notas
-                                            </Label>
-                                            <Input
-                                                id="equipment-notes"
-                                                value={equipmentForm.data.notas}
-                                                onChange={(event) =>
-                                                    equipmentForm.setData(
-                                                        'notas',
-                                                        event.target.value,
-                                                    )
-                                                }
-                                            />
-                                            <InputError
-                                                message={
-                                                    equipmentForm.errors.notas
-                                                }
-                                            />
-                                        </div>
-                                        <div className="grid gap-3">
-                                            <div className="grid gap-1.5">
-                                                <Label htmlFor="new-equipment-wifi-photo">
-                                                    Foto WiFi
-                                                </Label>
-                                                <Input
-                                                    ref={equipmentWifiInput}
-                                                    id="new-equipment-wifi-photo"
-                                                    type="file"
-                                                    accept="image/jpeg,image/png,image/webp"
-                                                    onChange={(event) =>
-                                                        equipmentForm.setData(
-                                                            'wifi_photo',
-                                                            event.target
-                                                                .files?.[0] ??
-                                                                null,
-                                                        )
-                                                    }
-                                                />
-                                                <InputError
-                                                    message={
-                                                        equipmentForm.errors
-                                                            .wifi_photo
-                                                    }
-                                                />
-                                            </div>
-                                            <div className="grid gap-1.5">
-                                                <Label htmlFor="new-equipment-cpe-photo">
-                                                    Foto CPE
-                                                </Label>
-                                                <Input
-                                                    ref={equipmentCpeInput}
-                                                    id="new-equipment-cpe-photo"
-                                                    type="file"
-                                                    accept="image/jpeg,image/png,image/webp"
-                                                    onChange={(event) =>
-                                                        equipmentForm.setData(
-                                                            'cpe_photo',
-                                                            event.target
-                                                                .files?.[0] ??
-                                                                null,
-                                                        )
-                                                    }
-                                                />
-                                                <InputError
-                                                    message={
-                                                        equipmentForm.errors
-                                                            .cpe_photo
-                                                    }
-                                                />
-                                            </div>
-                                        </div>
-                                        <Button
-                                            type="submit"
-                                            disabled={equipmentForm.processing}
-                                        >
-                                            <Plus className="size-4" />
-                                            Guardar equipo
-                                        </Button>
-                                    </form>
-                                </div>
-                            )}
                         </CardContent>
                     </Card>
                 </section>

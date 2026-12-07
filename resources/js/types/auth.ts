@@ -16,6 +16,7 @@ export type Auth = {
     user: User;
     canViewUsers: boolean;
     canViewClients: boolean;
+    canViewServices: boolean;
 };
 
 /* @chisel-passkeys */

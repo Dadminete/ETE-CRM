@@ -54,6 +54,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => $userData,
                 'canViewUsers' => $user?->hasPermissionTo('users.view') ?? false,
                 'canViewClients' => $user?->hasPermissionTo('clients.view') ?? false,
+                'canViewServices' => $user?->hasPermissionTo('services.view') ?? false,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

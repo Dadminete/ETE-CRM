@@ -3,6 +3,9 @@
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientEquipmentServicesController;
 use App\Http\Controllers\FirstUserSetupController;
+use App\Http\Controllers\ServiceCatalogController;
+use App\Http\Controllers\ServiceCategoryController;
+use App\Http\Controllers\ServicePlanController;
 use App\Http\Controllers\UserController;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -42,6 +45,27 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/clients', [ClientController::class, 'store'])->name('clients.store');
     Route::patch('/clients/{client}', [ClientController::class, 'update'])->name('clients.update');
     Route::patch('/clients/{client}/status', [ClientController::class, 'updateStatus'])->name('clients.status.update');
+
+    Route::get('/services', [ServiceCatalogController::class, 'index'])->name('services.index');
+    Route::post('/services', [ServiceCatalogController::class, 'store'])->name('services.store');
+    Route::patch('/services/{service}', [ServiceCatalogController::class, 'update'])->name('services.update');
+    Route::patch('/services/{service}/status', [ServiceCatalogController::class, 'toggleStatus'])
+        ->name('services.status.update');
+
+    Route::get('/services/categories', [ServiceCategoryController::class, 'index'])
+        ->name('services.categories.index');
+    Route::post('/services/categories', [ServiceCategoryController::class, 'store'])
+        ->name('services.categories.store');
+    Route::patch('/services/categories/{category}', [ServiceCategoryController::class, 'update'])
+        ->name('services.categories.update');
+    Route::patch('/services/categories/{category}/status', [ServiceCategoryController::class, 'toggleStatus'])
+        ->name('services.categories.status.update');
+
+    Route::get('/services/plans', [ServicePlanController::class, 'index'])->name('services.plans.index');
+    Route::post('/services/plans', [ServicePlanController::class, 'store'])->name('services.plans.store');
+    Route::patch('/services/plans/{plan}', [ServicePlanController::class, 'update'])->name('services.plans.update');
+    Route::patch('/services/plans/{plan}/status', [ServicePlanController::class, 'toggleStatus'])
+        ->name('services.plans.status.update');
 });
 
 require __DIR__.'/settings.php';
