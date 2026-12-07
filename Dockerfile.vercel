@@ -47,6 +47,8 @@ RUN composer dump-autoload --no-dev --optimize --no-scripts \
 
 FROM base AS runtime
 
+ENV LOG_CHANNEL=stderr
+
 COPY --from=build /var/www/html /var/www/html
 COPY deploy/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY deploy/supervisord.conf /etc/supervisor/conf.d/ete-crm.conf
