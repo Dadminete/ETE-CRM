@@ -53,6 +53,7 @@ COPY --from=build /var/www/html /var/www/html
 COPY deploy/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY deploy/supervisord.conf /etc/supervisor/conf.d/ete-crm.conf
 COPY deploy/start-container.sh /usr/local/bin/start-container.sh
+COPY deploy/start-nginx.sh /usr/local/bin/start-nginx.sh
 
 RUN rm -f /etc/nginx/sites-enabled/default \
     && mkdir -p /tmp/ete-crm/views \
