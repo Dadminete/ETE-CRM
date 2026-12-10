@@ -18,6 +18,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
     Select,
     SelectContent,
@@ -144,7 +145,7 @@ export default function PlansIndex({ plans, categories, canManage }: Props) {
                     </div>
                 </header>
 
-                <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
+                <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_420px]">
                     <Card className="min-w-0">
                         <CardHeader>
                             <CardTitle>Listado de planes</CardTitle>
@@ -347,9 +348,9 @@ export default function PlansIndex({ plans, categories, canManage }: Props) {
                                         <Label htmlFor="plan-description">
                                             Descripción
                                         </Label>
-                                        <textarea
+                                        <Textarea
                                             id="plan-description"
-                                            className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                            className="min-h-20"
                                             value={form.data.descripcion}
                                             onChange={(event) =>
                                                 form.setData(
@@ -458,9 +459,9 @@ export default function PlansIndex({ plans, categories, canManage }: Props) {
                                         <Label htmlFor="plan-details">
                                             Detalles (uno por línea)
                                         </Label>
-                                        <textarea
+                                        <Textarea
                                             id="plan-details"
-                                            className="min-h-24 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                            className="min-h-24"
                                             value={form.data.detalles.join(
                                                 '\n',
                                             )}

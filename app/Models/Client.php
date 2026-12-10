@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $telefono
  * @property string|null $email
  * @property string $estado
+ * @property string|null $motivo_estado
  * @property string|null $foto_url
  * @property string|null $foto_path
  * @property string|null $fecha_ingreso
@@ -38,8 +39,33 @@ class Client extends Model
         'nombre',
         'apellidos',
         'telefono',
+        'telefono_secundario',
         'email',
+        'direccion',
+        'sector_barrio',
+        'ciudad',
+        'provincia',
+        'codigo_postal',
+        'coordenadas_lat',
+        'coordenadas_lng',
+        'fecha_suscripcion',
+        'sexo',
+        'foto_url',
+        'contacto',
+        'contacto_emergencia',
+        'telefono_emergencia',
+        'referencia_direccion',
+        'tipo_cliente',
+        'categoria_cliente',
         'estado',
+        'motivo_estado',
+        'limite_crediticio',
+        'credito_disponible',
+        'dias_credito',
+        'descuento_porcentaje',
+        'notas',
+        'referido_por',
+        'fecha_ingreso',
         'foto_path',
     ];
 

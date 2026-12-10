@@ -19,5 +19,6 @@ export type SidebarNavItem = {
     icon?: LucideIcon;
     disabled?: boolean;
     isActive?: boolean;
+    badge?: number;
     children?: SidebarNavItem[];
 };

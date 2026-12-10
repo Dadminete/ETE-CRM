@@ -2,9 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Client;
 use App\Models\User;
 use App\Services\SupabasePrivateStorage;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -39,12 +41,31 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
         $userData = null;
+        $canViewClients = $user?->hasPermissionTo('clients.view') ?? false;
+        $inactiveClientsCount = $canViewClients
+            ? Cache::remember(
+                'sidebar.inactive_clients_count',
+                now()->addMinute(),
+                fn (): int => Client::query()
+                    ->whereRaw('LOWER(estado) <> ?', ['activo'])
+                    ->count(),
+            )
+            : null;
 
         if ($user instanceof User) {
             $userData = $user->makeHidden('avatar_path')->toArray();
             $userData['avatar'] = $user->avatar_path !== null
                 ? app(SupabasePrivateStorage::class)->temporaryUrl($user->avatar_path)
                 : null;
+            $userData['role_label'] = $user->roles()
+                ->where('roles.is_active', true)
+                ->where(function ($query): void {
+                    $query->whereNull('role_user.expires_at')
+                        ->orWhere('role_user.expires_at', '>', now());
+                })
+                ->orderBy('roles.name')
+                ->pluck('roles.name')
+                ->implode(' · ') ?: 'Sin rol activo';
         }
 
         return [
@@ -52,9 +73,14 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $userData,
+                'canViewDashboard' => $user?->hasPermissionTo('dashboard.view') ?? false,
                 'canViewUsers' => $user?->hasPermissionTo('users.view') ?? false,
-                'canViewClients' => $user?->hasPermissionTo('clients.view') ?? false,
+                'canManageUsers' => $user?->hasPermissionTo('users.manage') ?? false,
+                'canManageRoles' => $user?->hasPermissionTo('roles.manage') ?? false,
+                'canViewClients' => $canViewClients,
+                'canManageClients' => $user?->hasPermissionTo('clients.manage') ?? false,
                 'canViewServices' => $user?->hasPermissionTo('services.view') ?? false,
+                'inactiveClientsCount' => $inactiveClientsCount,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

@@ -24,7 +24,11 @@ class StoreUserRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user()?->hasPermissionTo('users.manage') ?? false;
+        $user = $this->user();
+
+        return $user !== null
+            && $user->hasPermissionTo('users.manage')
+            && $user->hasPermissionTo('roles.manage');
     }
 
     /** @return array<string, list<string|int|object>> */

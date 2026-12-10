@@ -13,6 +13,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Label } from '@/components/ui/label';
 
 type ClientInfo = {
@@ -410,13 +411,12 @@ function EquipmentRegistrationForm({
                     <Label htmlFor="equipment-subscription">
                         Suscripción relacionada
                     </Label>
-                    <select
+                    <NativeSelect
                         id="equipment-subscription"
                         value={form.data.suscripcion_id}
                         onChange={(event) =>
                             form.setData('suscripcion_id', event.target.value)
                         }
-                        className="h-9 rounded-md border bg-background px-3 text-sm"
                     >
                         <option value="">Sin suscripción relacionada</option>
                         {subscriptions.map((subscription) => (
@@ -430,7 +430,7 @@ function EquipmentRegistrationForm({
                                     'Servicio'}
                             </option>
                         ))}
-                    </select>
+                    </NativeSelect>
                     <InputError message={form.errors.suscripcion_id} />
                 </div>
                 <div className="grid gap-1.5 md:col-span-2">
@@ -722,7 +722,7 @@ export default function ClientEquipmentServicesShow({
                                                 <Label htmlFor="subscription-service">
                                                     Servicio
                                                 </Label>
-                                                <select
+                                                <NativeSelect
                                                     id="subscription-service"
                                                     value={
                                                         subscriptionForm.data
@@ -734,7 +734,6 @@ export default function ClientEquipmentServicesShow({
                                                             event.target.value,
                                                         )
                                                     }
-                                                    className="h-9 rounded-md border bg-background px-3 text-sm"
                                                 >
                                                     <option value="">
                                                         Seleccionar servicio
@@ -747,7 +746,7 @@ export default function ClientEquipmentServicesShow({
                                                             {service.nombre}
                                                         </option>
                                                     ))}
-                                                </select>
+                                                </NativeSelect>
                                                 <InputError
                                                     message={
                                                         subscriptionForm.errors
@@ -759,7 +758,7 @@ export default function ClientEquipmentServicesShow({
                                                 <Label htmlFor="subscription-plan">
                                                     Plan
                                                 </Label>
-                                                <select
+                                                <NativeSelect
                                                     id="subscription-plan"
                                                     value={
                                                         subscriptionForm.data
@@ -771,7 +770,6 @@ export default function ClientEquipmentServicesShow({
                                                             event.target.value,
                                                         )
                                                     }
-                                                    className="h-9 rounded-md border bg-background px-3 text-sm"
                                                 >
                                                     <option value="">
                                                         Seleccionar plan
@@ -786,7 +784,7 @@ export default function ClientEquipmentServicesShow({
                                                             Mbps
                                                         </option>
                                                     ))}
-                                                </select>
+                                                </NativeSelect>
                                                 <InputError
                                                     message={
                                                         subscriptionForm.errors

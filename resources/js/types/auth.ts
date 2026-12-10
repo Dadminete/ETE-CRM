@@ -2,6 +2,7 @@ export type User = {
     id: number;
     name: string;
     email: string;
+    role_label?: string | null;
     avatar?: string | null;
     email_verified_at: string | null;
     /* @chisel-2fa */
@@ -13,10 +14,15 @@ export type User = {
 };
 
 export type Auth = {
-    user: User;
+    user: User | null;
+    canViewDashboard: boolean;
     canViewUsers: boolean;
+    canManageUsers: boolean;
+    canManageRoles: boolean;
     canViewClients: boolean;
+    canManageClients: boolean;
     canViewServices: boolean;
+    inactiveClientsCount: number | null;
 };
 
 /* @chisel-passkeys */

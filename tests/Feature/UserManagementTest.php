@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
@@ -28,6 +29,100 @@ class UserManagementTest extends TestCase
                 ->component('users/index')
                 ->has('users.data')
                 ->where('roles.0.name', 'Administrador'));
+    }
+
+    public function test_administrators_can_view_user_profile_with_effective_permissions(): void
+    {
+        $administrator = $this->createAdministrator();
+        $operator = Role::query()->where('slug', 'operator')->firstOrFail();
+        $user = User::factory()->create();
+        $user->roles()->attach($operator);
+
+        $this->actingAs($administrator)
+            ->get(route('users.show', $user))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('users/show')
+                ->where('user.id', $user->id)
+                ->where('user.email', $user->email)
+                ->where('roles.0.name', 'Operador')
+                ->where('roles.0.assignment_is_active', true)
+                ->has('permissionGroups')
+                ->where('permissionGroups.0.label', 'Panel'));
+    }
+
+    public function test_administrators_can_update_user_roles_and_expiration(): void
+    {
+        $administrator = $this->createAdministrator();
+        $operator = Role::query()->where('slug', 'operator')->firstOrFail();
+        $readOnly = Role::query()->where('slug', 'read-only')->firstOrFail();
+        $user = User::factory()->create();
+        $user->roles()->attach($operator);
+
+        $this->actingAs($administrator)
+            ->patch(route('users.roles.update', $user), [
+                'roles' => [$readOnly->id],
+                'expires_at' => now()->addMonth()->format('Y-m-d H:i:s'),
+            ])
+            ->assertRedirect(route('users.show', $user));
+
+        $this->assertDatabaseMissing('role_user', [
+            'role_id' => $operator->id,
+            'user_id' => $user->id,
+        ]);
+        $this->assertDatabaseHas('role_user', [
+            'role_id' => $readOnly->id,
+            'user_id' => $user->id,
+            'assigned_by' => $administrator->id,
+        ]);
+        $this->assertNotNull($user->fresh()->roles()->firstOrFail()->pivot->expires_at);
+    }
+
+    public function test_last_role_manager_cannot_make_its_own_access_temporary(): void
+    {
+        $administrator = $this->createAdministrator();
+        $administratorRole = Role::query()->where('slug', 'administrator')->firstOrFail();
+
+        $this->actingAs($administrator)
+            ->from(route('users.show', $administrator))
+            ->patch(route('users.roles.update', $administrator), [
+                'roles' => [$administratorRole->id],
+                'expires_at' => now()->addMonth()->format('Y-m-d H:i:s'),
+            ])
+            ->assertSessionHasErrors('roles');
+
+        $this->assertNull($administrator->fresh()->roles()->firstOrFail()->pivot->expires_at);
+    }
+
+    public function test_user_manager_without_role_management_cannot_create_a_privileged_user(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $userManagerRole = Role::query()->create([
+            'name' => 'Gestor de usuarios',
+            'slug' => 'user-manager-only',
+        ]);
+        $userManagerRole->permissions()->attach(
+            Permission::query()
+                ->whereIn('name', ['users.view', 'users.manage'])
+                ->pluck('id'),
+        );
+        $user = User::factory()->create();
+        $user->roles()->attach($userManagerRole);
+        $readOnly = Role::query()->where('slug', 'read-only')->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('users.store'), [
+                'name' => 'Usuario de prueba',
+                'username' => 'usuario.prueba',
+                'email' => 'usuario@example.com',
+                'password' => 'Secure-password-123',
+                'password_confirmation' => 'Secure-password-123',
+                'role_id' => $readOnly->id,
+                'confirm_email_ownership' => true,
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('users', ['email' => 'usuario@example.com']);
     }
 
     public function test_administrators_can_create_a_verified_user_with_a_role(): void
@@ -120,8 +215,13 @@ class UserManagementTest extends TestCase
     {
         $this->seed(RolePermissionSeeder::class);
 
-        $this->actingAs(User::factory()->create())
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
             ->get(route('users.index'))
+            ->assertForbidden();
+
+        $this->get(route('users.show', $user))
             ->assertForbidden();
     }
 

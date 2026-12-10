@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     Briefcase,
     Calculator,
@@ -16,6 +17,7 @@ import {
     Wrench,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
+import { NavigationSearch } from '@/components/navigation-search';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import {
@@ -28,6 +30,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { toUrl } from '@/lib/utils';
 import type { Auth, SidebarNavItem } from '@/types';
 
 const sidebarNavItems: SidebarNavItem[] = [
@@ -74,15 +77,19 @@ const sidebarNavItems: SidebarNavItem[] = [
         title: 'Clientes',
         icon: ContactRound,
         children: [
-            { title: 'Crear Clientes', href: '/clients', isActive: false },
-            { title: 'Dashboard Clientes', disabled: true },
+            { title: 'Dashboard Clientes', href: '/clients/dashboard' },
+            {
+                title: 'Crear Clientes',
+                href: '/clients/create',
+                isActive: false,
+            },
             {
                 title: 'Equipos & Servicios',
                 href: '/clients/equipment-services',
             },
             { title: 'Listado Clientes', href: '/clients' },
             { title: 'Listado Inactivos', href: '/clients/inactive' },
-            { title: 'Suscripciones', disabled: true },
+            { title: 'Suscripciones', href: '/clients/subscriptions' },
         ],
     },
     {
@@ -155,15 +162,6 @@ const sidebarNavItems: SidebarNavItem[] = [
         ],
     },
     {
-        title: 'Seguridad',
-        icon: ShieldCheck,
-        children: [
-            { title: 'Permisos', disabled: true },
-            { title: 'Roles', disabled: true },
-            { title: 'Usuarios', href: '/users' },
-        ],
-    },
-    {
         title: 'Servicios',
         icon: Package,
         children: [
@@ -172,45 +170,200 @@ const sidebarNavItems: SidebarNavItem[] = [
             { title: 'Servicios', href: '/services' },
         ],
     },
+    {
+        title: 'Seguridad',
+        icon: ShieldCheck,
+        children: [
+            { title: 'Permisos', href: '/security/permissions' },
+            { title: 'Roles', href: '/security/roles' },
+            { title: 'Usuarios', href: '/users' },
+        ],
+    },
 ];
+
+function hasAvailableDestination(item: SidebarNavItem): boolean {
+    return (
+        !item.disabled &&
+        (item.href !== undefined ||
+            item.children?.some((child) => child.href && !child.disabled) ===
+                true)
+    );
+}
 
 export function AppSidebar() {
     const { auth } = usePage<{ auth: Auth }>().props;
-    const visibleNavItems = sidebarNavItems.filter((item) => {
-        if (item.title === 'Clientes') {
-            return auth.canViewClients;
+    const [favoriteHrefs, setFavoriteHrefs] = useState<string[]>([]);
+    const [loadedFavoritesKey, setLoadedFavoritesKey] = useState<string | null>(
+        null,
+    );
+    const favoritesKey = `ete-crm:sidebar-favorites:${auth.user?.id ?? 'guest'}`;
+
+    useEffect(() => {
+        const storedFavorites =
+            window.localStorage.getItem(favoritesKey)?.split('\n') ?? [];
+        setFavoriteHrefs([...new Set(storedFavorites.filter(Boolean))]);
+        setLoadedFavoritesKey(favoritesKey);
+    }, [favoritesKey]);
+
+    useEffect(() => {
+        if (loadedFavoritesKey !== favoritesKey) {
+            return;
         }
 
-        if (item.title === 'Seguridad') {
-            return auth.canViewUsers;
-        }
+        window.localStorage.setItem(favoritesKey, favoriteHrefs.join('\n'));
+    }, [favoriteHrefs, favoritesKey, loadedFavoritesKey]);
 
-        if (item.title === 'Servicios') {
-            return auth.canViewServices;
-        }
+    const visibleNavItems = useMemo(
+        () =>
+            sidebarNavItems
+                .filter((item) => {
+                    if (item.title === 'Dashboard') {
+                        return auth.canViewDashboard;
+                    }
 
-        return true;
-    });
+                    if (item.title === 'Clientes') {
+                        return auth.canViewClients;
+                    }
+
+                    if (item.title === 'Seguridad') {
+                        return auth.canManageRoles || auth.canViewUsers;
+                    }
+
+                    if (item.title === 'Servicios') {
+                        return auth.canViewServices;
+                    }
+
+                    return true;
+                })
+                .map((item) =>
+                    item.title === 'Clientes'
+                        ? {
+                              ...item,
+                              children: item.children
+                                  ?.filter(
+                                      (child) =>
+                                          child.title !== 'Crear Clientes' ||
+                                          auth.canManageClients,
+                                  )
+                                  .filter(
+                                      (child) =>
+                                          ![
+                                              'Equipos & Servicios',
+                                              'Suscripciones',
+                                          ].includes(child.title) ||
+                                          auth.canViewServices,
+                                  )
+                                  .map((child) =>
+                                      child.title === 'Listado Inactivos' &&
+                                      (auth.inactiveClientsCount ?? 0) > 0
+                                          ? {
+                                                ...child,
+                                                badge: auth.inactiveClientsCount!,
+                                            }
+                                          : child,
+                                  ),
+                          }
+                        : item.title === 'Seguridad'
+                          ? {
+                                ...item,
+                                children: item.children?.filter((child) =>
+                                    child.title === 'Usuarios'
+                                        ? auth.canViewUsers
+                                        : auth.canManageRoles,
+                                ),
+                            }
+                          : item,
+                ),
+        [
+            auth.canManageClients,
+            auth.canManageRoles,
+            auth.canViewClients,
+            auth.canViewDashboard,
+            auth.canViewServices,
+            auth.canViewUsers,
+            auth.inactiveClientsCount,
+        ],
+    );
+    const availableNavItems = useMemo(
+        () => visibleNavItems.filter(hasAvailableDestination),
+        [visibleNavItems],
+    );
+    const upcomingNavItems = useMemo(
+        () => visibleNavItems.filter((item) => !hasAvailableDestination(item)),
+        [visibleNavItems],
+    );
+    const destinations = useMemo(
+        () =>
+            visibleNavItems.flatMap((item) => {
+                if (item.href && !item.disabled) {
+                    return [item];
+                }
+
+                return (item.children ?? []).flatMap((child) =>
+                    child.href && !child.disabled
+                        ? [{ ...child, icon: item.icon }]
+                        : [],
+                );
+            }),
+        [visibleNavItems],
+    );
+    const favoriteItems = useMemo(
+        () =>
+            destinations.filter((item) =>
+                item.href ? favoriteHrefs.includes(toUrl(item.href)) : false,
+            ),
+        [destinations, favoriteHrefs],
+    );
+
+    function toggleFavorite(href: string) {
+        setFavoriteHrefs((currentFavorites) =>
+            currentFavorites.includes(href)
+                ? currentFavorites.filter((favorite) => favorite !== href)
+                : [...currentFavorites, href],
+        );
+    }
 
     return (
         <Sidebar collapsible="icon" variant="inset">
-            <SidebarHeader>
+            <SidebarHeader className="border-b border-sidebar-border px-3 py-4">
                 <SidebarMenu>
                     <SidebarMenuItem>
-                        <SidebarMenuButton size="lg" asChild>
+                        <SidebarMenuButton
+                            size="lg"
+                            asChild
+                            className="rounded-xl px-2 hover:bg-sidebar-accent/70"
+                        >
                             <Link href={dashboard()} prefetch>
                                 <AppLogo />
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 </SidebarMenu>
+                <NavigationSearch
+                    items={visibleNavItems}
+                    favorites={favoriteHrefs}
+                    onToggleFavorite={toggleFavorite}
+                />
             </SidebarHeader>
 
-            <SidebarContent>
-                <NavMain title="Menú principal" items={visibleNavItems} />
+            <SidebarContent className="gap-0 px-1 py-2">
+                {favoriteItems.length > 0 && (
+                    <NavMain title="Favoritos" items={favoriteItems} />
+                )}
+                <NavMain
+                    title="Navegación"
+                    items={availableNavItems}
+                    storageKey={`ete-crm:sidebar-open:navigation:${auth.user?.id ?? 'guest'}`}
+                />
+                <div className="mx-5 my-1 h-px bg-sidebar-border/70" />
+                <NavMain
+                    title="Próximamente"
+                    items={upcomingNavItems}
+                    storageKey={`ete-crm:sidebar-open:upcoming:${auth.user?.id ?? 'guest'}`}
+                />
             </SidebarContent>
 
-            <SidebarFooter>
+            <SidebarFooter className="border-t border-sidebar-border bg-sidebar/80 px-2 py-3">
                 <NavUser />
             </SidebarFooter>
         </Sidebar>

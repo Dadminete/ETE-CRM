@@ -30,7 +30,10 @@ servicios de internet. Este proyecto está separado del CRM actual.
     php artisan migrate --seed
     ```
 
-4. En una terminal ejecuta `npm run dev` y en otra `php artisan serve`.
+4. Ejecuta `composer dev` y déjalo corriendo mientras desarrollas. Este
+   comando inicia Laravel y Vite juntos; Vite aplica los cambios del frontend
+   automáticamente sin tener que ejecutar `npm run build` después de cada
+   edición. No inicies `php artisan serve` por separado para este flujo.
 5. Abre <http://localhost:8000>.
 
 ## Integración continua

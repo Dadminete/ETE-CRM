@@ -11,31 +11,80 @@ class RolePermissionSeeder extends Seeder
     public function run(): void
     {
         $definitions = [
-            'dashboard.view' => ['label' => 'Ver panel', 'module' => 'dashboard'],
-            'users.view' => ['label' => 'Ver usuarios', 'module' => 'users'],
-            'users.manage' => ['label' => 'Administrar usuarios', 'module' => 'users'],
-            'roles.manage' => ['label' => 'Administrar roles y permisos', 'module' => 'users'],
-            'clients.view' => ['label' => 'Ver clientes', 'module' => 'clients'],
-            'clients.manage' => ['label' => 'Administrar clientes', 'module' => 'clients'],
-            'services.view' => ['label' => 'Ver servicios', 'module' => 'services'],
-            'services.manage' => ['label' => 'Administrar servicios', 'module' => 'services'],
-            'invoices.view' => ['label' => 'Ver facturas', 'module' => 'billing'],
-            'invoices.manage' => ['label' => 'Administrar facturas', 'module' => 'billing'],
-            'payments.view' => ['label' => 'Ver pagos', 'module' => 'billing'],
-            'payments.record' => ['label' => 'Registrar pagos', 'module' => 'billing'],
-            'routers.view' => ['label' => 'Consultar routers', 'module' => 'network'],
+            'dashboard.view' => [
+                'label' => 'Ver panel',
+                'module' => 'dashboard',
+                'description' => 'Acceder al panel principal del CRM.',
+            ],
+            'users.view' => [
+                'label' => 'Ver usuarios',
+                'module' => 'users',
+                'description' => 'Consultar el directorio y los perfiles de usuarios.',
+            ],
+            'users.manage' => [
+                'label' => 'Administrar usuarios',
+                'module' => 'users',
+                'description' => 'Crear cuentas. La asignación de roles requiere también administrar roles y permisos.',
+            ],
+            'roles.manage' => [
+                'label' => 'Administrar roles y permisos',
+                'module' => 'users',
+                'description' => 'Crear roles y configurar los permisos del sistema.',
+            ],
+            'clients.view' => [
+                'label' => 'Ver clientes',
+                'module' => 'clients',
+                'description' => 'Consultar clientes y sus perfiles.',
+            ],
+            'clients.manage' => [
+                'label' => 'Administrar clientes',
+                'module' => 'clients',
+                'description' => 'Crear y actualizar clientes.',
+            ],
+            'services.view' => [
+                'label' => 'Ver servicios',
+                'module' => 'services',
+                'description' => 'Consultar servicios, planes, suscripciones y equipos.',
+            ],
+            'services.manage' => [
+                'label' => 'Administrar servicios',
+                'module' => 'services',
+                'description' => 'Administrar servicios, planes, suscripciones y equipos.',
+            ],
+            'invoices.view' => [
+                'label' => 'Ver facturas',
+                'module' => 'billing',
+                'description' => 'Consultar facturas y cuentas por cobrar.',
+            ],
+            'invoices.manage' => [
+                'label' => 'Administrar facturas',
+                'module' => 'billing',
+                'description' => 'Crear y administrar facturas.',
+            ],
+            'payments.view' => [
+                'label' => 'Ver pagos',
+                'module' => 'billing',
+                'description' => 'Consultar pagos registrados.',
+            ],
+            'payments.record' => [
+                'label' => 'Registrar pagos',
+                'module' => 'billing',
+                'description' => 'Registrar pagos de clientes.',
+            ],
+            'routers.view' => [
+                'label' => 'Consultar routers',
+                'module' => 'network',
+                'description' => 'Consultar información de routers de red.',
+            ],
         ];
 
         foreach ($definitions as $name => $attributes) {
-            Permission::query()->updateOrCreate(
-                ['name' => $name],
-                [
-                    ...$attributes,
-                    'description' => null,
-                    'is_system' => true,
-                    'is_active' => true,
-                ],
-            );
+            $permission = Permission::query()->firstOrNew(['name' => $name]);
+            $permission->fill([
+                ...$attributes,
+                'is_system' => true,
+                'is_active' => $permission->exists ? $permission->is_active : true,
+            ])->save();
         }
 
         $roles = [
@@ -54,14 +103,40 @@ class RolePermissionSeeder extends Seeder
         ];
 
         foreach ($roles as $slug => $attributes) {
-            $roles[$slug] = Role::query()->updateOrCreate(
-                ['slug' => $slug],
-                [
-                    ...$attributes,
-                    'is_system' => true,
-                    'is_active' => true,
-                ],
-            );
+            $role = Role::query()->firstOrNew(['slug' => $slug]);
+            $wasCreated = ! $role->exists;
+            $role->fill([
+                'name' => $role->exists ? $role->name : $attributes['name'],
+                'description' => $role->exists
+                    ? $role->description
+                    : $attributes['description'],
+                'is_system' => true,
+                'is_active' => $role->exists ? $role->is_active : true,
+            ])->save();
+            $roles[$slug] = $role;
+
+            if ($wasCreated && $slug !== 'administrator') {
+                $role->permissions()->sync(
+                    $slug === 'operator'
+                        ? Permission::query()->whereIn('name', [
+                            'dashboard.view',
+                            'clients.view',
+                            'clients.manage',
+                            'services.view',
+                            'services.manage',
+                            'invoices.view',
+                            'payments.view',
+                            'payments.record',
+                        ])->pluck('id')
+                        : Permission::query()->whereIn('name', [
+                            'dashboard.view',
+                            'clients.view',
+                            'services.view',
+                            'invoices.view',
+                            'payments.view',
+                        ])->pluck('id'),
+                );
+            }
         }
 
         $permissions = Permission::query()
@@ -69,31 +144,6 @@ class RolePermissionSeeder extends Seeder
             ->get()
             ->keyBy('name');
 
-        $roles['administrator']->permissions()->sync($permissions->pluck('id'));
-        $roles['operator']->permissions()->sync(
-            $permissions
-                ->only([
-                    'dashboard.view',
-                    'clients.view',
-                    'clients.manage',
-                    'services.view',
-                    'services.manage',
-                    'invoices.view',
-                    'payments.view',
-                    'payments.record',
-                ])
-                ->pluck('id'),
-        );
-        $roles['read-only']->permissions()->sync(
-            $permissions
-                ->only([
-                    'dashboard.view',
-                    'clients.view',
-                    'services.view',
-                    'invoices.view',
-                    'payments.view',
-                ])
-                ->pluck('id'),
-        );
+        $roles['administrator']->permissions()->syncWithoutDetaching($permissions->pluck('id'));
     }
 }

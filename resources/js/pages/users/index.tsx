@@ -64,9 +64,10 @@ type UserPagination = {
 type Props = {
     users: UserPagination;
     roles: RoleOption[];
+    canCreateUsers: boolean;
 };
 
-export default function UsersIndex({ users, roles }: Props) {
+export default function UsersIndex({ users, roles, canCreateUsers }: Props) {
     const avatarInput = useRef<HTMLInputElement>(null);
     const getInitials = useInitials();
     const form = useForm({
@@ -109,8 +110,9 @@ export default function UsersIndex({ users, roles }: Props) {
                             Usuarios
                         </h1>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Crea cuentas y asigna el nivel de acceso de cada
-                            persona.
+                            {canCreateUsers
+                                ? 'Crea cuentas y asigna el nivel de acceso de cada persona.'
+                                : 'Consulta las cuentas y sus niveles de acceso.'}
                         </p>
                     </div>
                     <Badge
@@ -122,7 +124,13 @@ export default function UsersIndex({ users, roles }: Props) {
                     </Badge>
                 </header>
 
-                <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+                <div
+                    className={
+                        canCreateUsers
+                            ? 'grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_400px]'
+                            : 'grid items-start gap-6'
+                    }
+                >
                     <Card className="min-w-0">
                         <CardHeader>
                             <div className="flex items-center justify-between gap-4">
@@ -181,14 +189,17 @@ export default function UsersIndex({ users, roles }: Props) {
                                                                 )}
                                                             </AvatarFallback>
                                                         </Avatar>
-                                                        <div>
+                                                        <Link
+                                                            href={`/users/${user.id}`}
+                                                            className="group"
+                                                        >
                                                             <div className="font-medium">
                                                                 {user.name}
                                                             </div>
                                                             <div className="text-xs text-muted-foreground">
                                                                 @{user.username}
                                                             </div>
-                                                        </div>
+                                                        </Link>
                                                     </div>
                                                 </td>
                                                 <td className="py-4 pr-4 text-muted-foreground">
@@ -297,7 +308,8 @@ export default function UsersIndex({ users, roles }: Props) {
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    {canCreateUsers && (
+                        <Card>
                         <CardHeader>
                             <div className="flex items-center gap-3">
                                 <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -312,7 +324,10 @@ export default function UsersIndex({ users, roles }: Props) {
                             </div>
                         </CardHeader>
                         <CardContent>
-                            <form onSubmit={submit} className="space-y-4">
+                            <form
+                                onSubmit={submit}
+                                className="grid gap-4 md:grid-cols-2"
+                            >
                                 <div className="grid gap-2">
                                     <Label htmlFor="name">
                                         Nombre completo
@@ -477,7 +492,7 @@ export default function UsersIndex({ users, roles }: Props) {
                                     />
                                 </div>
 
-                                <div className="flex items-start gap-3 rounded-lg border p-3">
+                                <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-3 md:col-span-2">
                                     <Checkbox
                                         id="confirm_email_ownership"
                                         checked={
@@ -512,7 +527,7 @@ export default function UsersIndex({ users, roles }: Props) {
 
                                 <Button
                                     type="submit"
-                                    className="w-full"
+                                    className="w-full md:col-span-2"
                                     disabled={
                                         form.processing || roles.length === 0
                                     }
@@ -522,14 +537,15 @@ export default function UsersIndex({ users, roles }: Props) {
                                         : 'Crear usuario'}
                                 </Button>
                                 {roles.length === 0 && (
-                                    <p className="text-sm text-destructive">
+                                    <p className="text-sm text-destructive md:col-span-2">
                                         No hay roles activos disponibles.
                                         Contacta al administrador.
                                     </p>
                                 )}
                             </form>
                         </CardContent>
-                    </Card>
+                        </Card>
+                    )}
                 </div>
             </div>
         </>

@@ -36,7 +36,9 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 
 type ClientRow = {
     id: string;
@@ -46,6 +48,8 @@ type ClientRow = {
     cedula: string | null;
     telefono: string | null;
     email: string | null;
+    sexo: string | null;
+    direccion: string | null;
     estado: string;
     fecha_ingreso: string | null;
     photo_url: string | null;
@@ -217,6 +221,12 @@ export default function ClientsIndex({
     const [searchTerm, setSearchTerm] = useState(filters.search);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editingClient, setEditingClient] = useState<ClientRow | null>(null);
+    const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+    const [statusClient, setStatusClient] = useState<ClientRow | null>(null);
+    const statusForm = useForm<{ estado: string; motivo: string }>({
+        estado: 'inactivo',
+        motivo: '',
+    });
     const form = useForm<ClientFormData>({
         nombre: '',
         apellidos: '',
@@ -312,21 +322,41 @@ export default function ClientsIndex({
     function toggleClientStatus(client: ClientRow): void {
         const isInactive = client.estado.toLowerCase() === 'inactivo';
 
+        if (!isInactive) {
+            setStatusClient(client);
+            statusForm.reset();
+            statusForm.clearErrors();
+            setStatusDialogOpen(true);
+
+            return;
+        }
+
         router.patch(
             `/clients/${client.id}/status${queryStringForListing()}`,
-            { estado: isInactive ? 'activo' : 'inactivo' },
+            { estado: 'activo' },
             { preserveScroll: true },
         );
     }
 
-    function openCreateDialog(): void {
-        setEditingClient(null);
-        form.reset();
-        form.clearErrors();
-        if (photoInput.current) {
-            photoInput.current.value = '';
+    function submitStatusChange(event: FormEvent<HTMLFormElement>): void {
+        event.preventDefault();
+
+        if (!statusClient) {
+            return;
         }
-        setDialogOpen(true);
+
+        statusForm.patch(
+            `/clients/${statusClient.id}/status${queryStringForListing()}`,
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    statusForm.reset();
+                    statusForm.clearErrors();
+                    setStatusDialogOpen(false);
+                    setStatusClient(null);
+                },
+            },
+        );
     }
 
     function openEditDialog(client: ClientRow): void {
@@ -466,7 +496,7 @@ export default function ClientsIndex({
                                 <span className="sr-only">
                                     Filtrar clientes por estado
                                 </span>
-                                <select
+                                <NativeSelect
                                     value={filters.estado}
                                     onChange={(event) =>
                                         updateTable({
@@ -474,7 +504,7 @@ export default function ClientsIndex({
                                             page: 1,
                                         })
                                     }
-                                    className="h-9 rounded-md border bg-background px-3 text-sm text-foreground"
+                                    className="w-full sm:w-auto"
                                     aria-label="Filtrar clientes por estado"
                                 >
                                     {statuses.map((status) => (
@@ -495,16 +525,14 @@ export default function ClientsIndex({
                                                 : 'all',
                                         )}
                                     </option>
-                                </select>
+                                </NativeSelect>
                             </label>
                             {canManageClients && (
-                                <Button
-                                    type="button"
-                                    onClick={openCreateDialog}
-                                    className="shrink-0"
-                                >
-                                    <UserPlus className="size-4" />
-                                    Nuevo cliente
+                                <Button asChild className="shrink-0">
+                                    <Link href="/clients/create">
+                                        <UserPlus className="size-4" />
+                                        Nuevo cliente
+                                    </Link>
                                 </Button>
                             )}
                         </div>
@@ -512,7 +540,7 @@ export default function ClientsIndex({
 
                     <CardContent className="p-0">
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[1080px] text-left text-sm">
+                            <table className="w-full min-w-[1200px] text-left text-sm">
                                 <thead>
                                     <tr className="border-y bg-muted/40 text-xs text-muted-foreground">
                                         <th
@@ -570,42 +598,8 @@ export default function ClientsIndex({
                                                 onSort={sortBy}
                                             />
                                         </th>
-                                        <th
-                                            className="px-4 py-3"
-                                            aria-sort={
-                                                filters.sort === 'email'
-                                                    ? filters.direction ===
-                                                      'asc'
-                                                        ? 'ascending'
-                                                        : 'descending'
-                                                    : 'none'
-                                            }
-                                        >
-                                            <SortHeader
-                                                label="Correo"
-                                                column="email"
-                                                filters={filters}
-                                                onSort={sortBy}
-                                            />
-                                        </th>
-                                        <th
-                                            className="px-4 py-3"
-                                            aria-sort={
-                                                filters.sort === 'cedula'
-                                                    ? filters.direction ===
-                                                      'asc'
-                                                        ? 'ascending'
-                                                        : 'descending'
-                                                    : 'none'
-                                            }
-                                        >
-                                            <SortHeader
-                                                label="Cédula"
-                                                column="cedula"
-                                                filters={filters}
-                                                onSort={sortBy}
-                                            />
-                                        </th>
+                                        <th className="px-4 py-3">Sexo</th>
+                                        <th className="px-4 py-3">Dirección</th>
                                         <th
                                             className="px-4 py-3"
                                             aria-sort={
@@ -662,9 +656,12 @@ export default function ClientsIndex({
                                                                 )}
                                                             </AvatarFallback>
                                                         </Avatar>
-                                                        <span className="truncate font-medium">
+                                                        <Link
+                                                            href={`/clients/${client.id}`}
+                                                            className="truncate font-medium transition-colors hover:text-primary"
+                                                        >
                                                             {fullName}
-                                                        </span>
+                                                        </Link>
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-3.5">
@@ -677,10 +674,16 @@ export default function ClientsIndex({
                                                         'Sin teléfono'}
                                                 </td>
                                                 <td className="px-4 py-3.5 text-muted-foreground">
-                                                    {client.email ?? '—'}
+                                                    {client.sexo ?? '—'}
                                                 </td>
-                                                <td className="px-4 py-3.5 text-muted-foreground">
-                                                    {client.cedula ?? '—'}
+                                                <td
+                                                    className="max-w-64 truncate px-4 py-3.5 text-muted-foreground"
+                                                    title={
+                                                        client.direccion ??
+                                                        undefined
+                                                    }
+                                                >
+                                                    {client.direccion ?? '—'}
                                                 </td>
                                                 <td className="px-4 py-3.5 text-muted-foreground">
                                                     {formatDate(
@@ -795,7 +798,7 @@ export default function ClientsIndex({
                                 </p>
                                 <label className="flex items-center gap-2">
                                     <span>Filas por página</span>
-                                    <select
+                                    <NativeSelect
                                         value={filters.per_page}
                                         onChange={(event) =>
                                             updateTable({
@@ -805,7 +808,7 @@ export default function ClientsIndex({
                                                 page: 1,
                                             })
                                         }
-                                        className="h-8 rounded-md border bg-background px-2 text-foreground"
+                                        className="h-8 w-auto rounded-lg px-2"
                                         aria-label="Filas por página"
                                     >
                                         {[10, 15, 25, 50].map((size) => (
@@ -813,7 +816,7 @@ export default function ClientsIndex({
                                                 {size}
                                             </option>
                                         ))}
-                                    </select>
+                                    </NativeSelect>
                                 </label>
                             </div>
 
@@ -1078,6 +1081,90 @@ export default function ClientsIndex({
                                                 : 'Crear cliente'}
                                         </>
                                     )}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {canManageClients && (
+                <Dialog
+                    open={statusDialogOpen}
+                    onOpenChange={(open) => {
+                        if (!open && statusForm.processing) {
+                            return;
+                        }
+
+                        setStatusDialogOpen(open);
+                        if (!open) {
+                            setStatusClient(null);
+                            statusForm.reset();
+                            statusForm.clearErrors();
+                        }
+                    }}
+                >
+                    <DialogContent className="sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>Inhabilitar cliente</DialogTitle>
+                            <DialogDescription>
+                                {statusClient
+                                    ? `Indica por qué ${statusClient.nombre} ${statusClient.apellidos} dejará de estar activo.`
+                                    : 'Indica el motivo para inhabilitar este cliente.'}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <form
+                            onSubmit={submitStatusChange}
+                            className="space-y-4"
+                        >
+                            <div className="grid gap-2">
+                                <Label htmlFor="motivo-inactivacion">
+                                    Motivo
+                                </Label>
+                                <Textarea
+                                    id="motivo-inactivacion"
+                                    value={statusForm.data.motivo}
+                                    onChange={(event) =>
+                                        statusForm.setData(
+                                            'motivo',
+                                            event.target.value,
+                                        )
+                                    }
+                                    placeholder="Describe la razón de la inactivación"
+                                    minLength={10}
+                                    maxLength={1000}
+                                    rows={4}
+                                    required
+                                    aria-invalid={
+                                        statusForm.errors.motivo
+                                            ? true
+                                            : undefined
+                                    }
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Escribe al menos 10 caracteres.
+                                </p>
+                                <InputError
+                                    message={statusForm.errors.motivo}
+                                />
+                            </div>
+                            <DialogFooter>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={statusForm.processing}
+                                    onClick={() => setStatusDialogOpen(false)}
+                                >
+                                    Cancelar
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    variant="destructive"
+                                    disabled={statusForm.processing}
+                                >
+                                    {statusForm.processing
+                                        ? 'Guardando…'
+                                        : 'Inhabilitar cliente'}
                                 </Button>
                             </DialogFooter>
                         </form>

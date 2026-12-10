@@ -18,6 +18,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 
 type CategoryRow = {
     id: string;
@@ -108,7 +109,7 @@ export default function CategoriesIndex({ categories, canManage }: Props) {
                     </div>
                 </header>
 
-                <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+                <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_380px]">
                     <Card className="min-w-0">
                         <CardHeader>
                             <CardTitle>Listado de categorías</CardTitle>
@@ -274,9 +275,9 @@ export default function CategoriesIndex({ categories, canManage }: Props) {
                                         <Label htmlFor="category-description">
                                             Descripción
                                         </Label>
-                                        <textarea
+                                        <Textarea
                                             id="category-description"
-                                            className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                            className="min-h-20"
                                             value={form.data.descripcion}
                                             onChange={(event) =>
                                                 form.setData(

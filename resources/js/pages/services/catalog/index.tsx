@@ -18,6 +18,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
     Select,
     SelectContent,
@@ -168,7 +169,7 @@ export default function ServicesIndex({
                     </div>
                 </header>
 
-                <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_440px]">
+                <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_440px]">
                     <Card className="min-w-0">
                         <CardHeader>
                             <CardTitle>Listado de servicios</CardTitle>
@@ -449,9 +450,9 @@ export default function ServicesIndex({
                                         <Label htmlFor="service-description">
                                             Descripción
                                         </Label>
-                                        <textarea
+                                        <Textarea
                                             id="service-description"
-                                            className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                            className="min-h-20"
                                             value={form.data.descripcion}
                                             onChange={(event) =>
                                                 form.setData(
@@ -531,9 +532,9 @@ export default function ServicesIndex({
                                         <Label htmlFor="service-features">
                                             Características (una por línea)
                                         </Label>
-                                        <textarea
+                                        <Textarea
                                             id="service-features"
-                                            className="min-h-24 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                            className="min-h-24"
                                             value={form.data.caracteristicas.join(
                                                 '\n',
                                             )}

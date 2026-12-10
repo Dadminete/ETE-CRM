@@ -6,6 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -59,5 +60,26 @@ class UserRolePermissionsTest extends TestCase
         $this->assertDatabaseHas('roles', ['slug' => 'operator']);
         $this->assertDatabaseHas('roles', ['slug' => 'read-only']);
         $this->assertDatabaseMissing('users', ['email' => 'test@example.com']);
+    }
+
+    public function test_dashboard_requires_permission_and_redirects_to_an_authorized_section(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertForbidden();
+
+        $clientsView = Permission::query()->where('name', 'clients.view')->firstOrFail();
+        $role = Role::query()->create([
+            'name' => 'Consulta de clientes',
+            'slug' => 'client-viewer',
+        ]);
+        $role->permissions()->attach($clientsView);
+        $user->roles()->attach($role);
+
+        $this->get(route('dashboard'))
+            ->assertRedirect(route('clients.index'));
     }
 }
