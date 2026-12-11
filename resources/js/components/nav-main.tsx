@@ -51,6 +51,7 @@ export function NavMain({
     const [openMenu, setOpenMenu] = useState<string | null>(
         activeMenu?.title ?? null,
     );
+    const [openNestedMenu, setOpenNestedMenu] = useState<string | null>(null);
     const [restoredStorageKey, setRestoredStorageKey] = useState<string | null>(
         null,
     );
@@ -71,6 +72,14 @@ export function NavMain({
             setOpenMenu(activeMenu.title);
         }
     }, [activeMenu?.title]);
+
+    useEffect(() => {
+        const activeNestedMenu = items
+            .flatMap((item) => item.children ?? [])
+            .find((item) => hasActiveDestination(item, isCurrentOrParentUrl));
+
+        setOpenNestedMenu(activeNestedMenu?.title ?? null);
+    }, [isCurrentOrParentUrl, items]);
 
     useEffect(() => {
         if (!storageKey || restoredStorageKey !== storageKey) {
@@ -95,8 +104,10 @@ export function NavMain({
                         ? isCurrentUrl(item.href)
                         : (item.children?.some(
                               (child) =>
-                                  child.href &&
-                                  isCurrentOrParentUrl(child.href),
+                                  hasActiveDestination(
+                                      child,
+                                      isCurrentOrParentUrl,
+                                  ),
                           ) ??
                           false);
                     const itemIsUpcoming =
@@ -159,10 +170,15 @@ export function NavMain({
                                                     {child.children?.length ? (
                                                         <Collapsible
                                                             asChild
-                                                            defaultOpen={
-                                                                hasActiveDestination(
-                                                                    child,
-                                                                    isCurrentOrParentUrl,
+                                                            open={
+                                                                openNestedMenu ===
+                                                                child.title
+                                                            }
+                                                            onOpenChange={(open) =>
+                                                                setOpenNestedMenu(
+                                                                    open
+                                                                        ? child.title
+                                                                        : null,
                                                                 )
                                                             }
                                                         >
@@ -170,7 +186,14 @@ export function NavMain({
                                                                 <CollapsibleTrigger asChild>
                                                                     <SidebarMenuSubButton
                                                                         size="sm"
-                                                                        className="h-8 w-full rounded-lg px-3 text-[12px]"
+                                                                        className={cn(
+                                                                            'h-8 w-full rounded-lg px-3 text-[12px]',
+                                                                            'data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground',
+                                                                        )}
+                                                                        isActive={hasActiveDestination(
+                                                                            child,
+                                                                            isCurrentOrParentUrl,
+                                                                        )}
                                                                     >
                                                                         <span className="min-w-0 flex-1 truncate">
                                                                             {child.title}
