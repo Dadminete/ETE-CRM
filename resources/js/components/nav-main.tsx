@@ -213,7 +213,11 @@ export function NavMain({
                                                                                         }
                                                                                         asChild
                                                                                         size="sm"
-                                                                                        className="h-8 w-full rounded-lg px-3 text-[11px]"
+                                                                                        className={cn(
+                                                                                            'relative h-8 w-full rounded-lg px-3 text-[11px]',
+                                                                                            'data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground data-[active=true]:ring-1 data-[active=true]:ring-sidebar-border/70',
+                                                                                            'data-[active=true]:before:absolute data-[active=true]:before:inset-y-1.5 data-[active=true]:before:left-0 data-[active=true]:before:w-0.5 data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary',
+                                                                                        )}
                                                                                         isActive={
                                                                                             nestedChild.isActive ??
                                                                                             isCurrentUrl(
