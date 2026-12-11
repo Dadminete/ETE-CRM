@@ -390,16 +390,25 @@ class AccountingController extends Controller
                 default => '1102',
             };
             $parent = AccountingAccount::query()->where('codigo', $parentCode)->firstOrFail();
-            $suffix = AccountingAccount::query()
-                ->where('cuenta_padre_id', $parent->id)
-                ->count() + 1;
-            $financialAccount->accountingAccount()->update([
+            $accountingAccount = $financialAccount->accountingAccount()->firstOrFail();
+            $accountingUpdates = [
                 'nombre' => $validated['nombre'],
                 'tipo' => $validated['tipo'] === 'tarjeta' ? 'pasivo' : 'activo',
                 'naturaleza' => $validated['tipo'] === 'tarjeta' ? 'credito' : 'debito',
                 'cuenta_padre_id' => $parent->id,
-                'codigo' => $parentCode.'-'.str_pad((string) $suffix, 3, '0', STR_PAD_LEFT),
-            ]);
+            ];
+
+            if ($accountingAccount->cuenta_padre_id !== $parent->id) {
+                $suffix = 1;
+                do {
+                    $code = $parentCode.'-'.str_pad((string) $suffix, 3, '0', STR_PAD_LEFT);
+                    $suffix++;
+                } while (AccountingAccount::query()->where('codigo', $code)->exists());
+
+                $accountingUpdates['codigo'] = $code;
+            }
+
+            $accountingAccount->update($accountingUpdates);
             $accounting->syncOpeningBalance($user, $financialAccount);
         });
 

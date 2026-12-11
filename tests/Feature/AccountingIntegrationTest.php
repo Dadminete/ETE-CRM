@@ -232,6 +232,34 @@ class AccountingIntegrationTest extends TestCase
         $this->assertEquals(-250, $this->accountBalance('3101'));
     }
 
+    public function test_financial_account_name_can_be_edited_without_changing_its_accounting_code(): void
+    {
+        $administrator = $this->createUserWithRole('administrator');
+        $account = $this->createFinancialAccount('Cuenta original', 'ahorro', 'Banco Nacional');
+        $originalCode = $account->accountingAccount()->value('codigo');
+
+        $this->actingAs($administrator)
+            ->patch(route('accounting.financial-accounts.update', $account), [
+                'nombre' => 'Cuenta renombrada',
+                'tipo' => 'ahorro',
+                'moneda' => 'DOP',
+                'institucion_bancaria' => 'Banco Nacional',
+                'numero_cuenta' => '123',
+                'saldo_inicial' => '0',
+            ])
+            ->assertRedirect(route('accounting.index', ['account' => $account->id]));
+
+        $this->assertDatabaseHas('cuentas_financieras', [
+            'id' => $account->id,
+            'nombre' => 'Cuenta renombrada',
+        ]);
+        $this->assertDatabaseHas('cuentas_contables', [
+            'id' => $account->cuenta_contable_id,
+            'nombre' => 'Cuenta renombrada',
+            'codigo' => $originalCode,
+        ]);
+    }
+
     public function test_opening_balance_cannot_be_changed_after_an_operational_transaction(): void
     {
         $administrator = $this->createUserWithRole('administrator');
