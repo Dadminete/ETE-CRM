@@ -196,6 +196,11 @@ class ClientProfileController extends Controller
                     'moneda',
                     'estado',
                     'dias_vencido',
+                ])
+                ->map(fn (object $receivable): object => (object) [
+                    ...get_object_vars($receivable),
+                    'monto_original' => number_format((float) $receivable->monto_original, 2, '.', ''),
+                    'monto_pendiente' => number_format((float) $receivable->monto_pendiente, 2, '.', ''),
                 ]);
         }
 

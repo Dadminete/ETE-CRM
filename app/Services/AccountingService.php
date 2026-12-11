@@ -1,0 +1,388 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AccountingAccount;
+use App\Models\ClientInvoice;
+use App\Models\ClientPayment;
+use App\Models\Expense;
+use App\Models\FinancialAccount;
+use App\Models\FinancialTransaction;
+use App\Models\JournalEntry;
+use App\Models\StationerySale;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+class AccountingService
+{
+    public function accountByCode(string $code): AccountingAccount
+    {
+        $account = AccountingAccount::query()
+            ->where('codigo', $code)
+            ->where('activa', true)
+            ->first();
+
+        if (! $account instanceof AccountingAccount) {
+            throw new InvalidArgumentException("La cuenta contable {$code} no está configurada.");
+        }
+
+        return $account;
+    }
+
+    /**
+     * @param  array<int, array{cuenta_id: string, descripcion: string, debe?: string|float|int, haber?: string|float|int}>  $lines
+     */
+    public function postEntry(
+        User $user,
+        string $date,
+        string $concept,
+        string $sourceType,
+        string $sourceId,
+        array $lines,
+    ): JournalEntry {
+        if (JournalEntry::query()
+            ->where('origen_tipo', $sourceType)
+            ->where('origen_id', $sourceId)
+            ->exists()) {
+            throw new InvalidArgumentException('El documento ya tiene un asiento contable.');
+        }
+
+        $normalizedLines = [];
+        $debit = 0;
+        $credit = 0;
+
+        foreach ($lines as $line) {
+            $debitAmount = (float) ($line['debe'] ?? 0);
+            $creditAmount = (float) ($line['haber'] ?? 0);
+
+            if ($debitAmount < 0 || $creditAmount < 0 || ($debitAmount > 0 && $creditAmount > 0)) {
+                throw new InvalidArgumentException('Cada movimiento debe tener débito o crédito, pero no ambos.');
+            }
+
+            if ($debitAmount === 0.0 && $creditAmount === 0.0) {
+                throw new InvalidArgumentException('Cada movimiento contable debe tener un monto.');
+            }
+
+            $account = AccountingAccount::query()
+                ->whereKey($line['cuenta_id'])
+                ->where('activa', true)
+                ->first();
+
+            if (! $account instanceof AccountingAccount) {
+                throw new InvalidArgumentException('Una cuenta contable seleccionada no está activa.');
+            }
+
+            $debit += $debitAmount;
+            $credit += $creditAmount;
+            $normalizedLines[] = [
+                'cuenta_id' => $account->id,
+                'descripcion' => $line['descripcion'],
+                'debe' => round($debitAmount, 2),
+                'haber' => round($creditAmount, 2),
+            ];
+        }
+
+        if (abs($debit - $credit) > 0.009) {
+            throw new InvalidArgumentException('El asiento no está balanceado.');
+        }
+
+        return DB::transaction(function () use ($user, $date, $concept, $sourceType, $sourceId, $normalizedLines): JournalEntry {
+            $entry = JournalEntry::query()->create([
+                'numero' => $this->nextNumber('AS'),
+                'fecha' => $date,
+                'concepto' => $concept,
+                'origen_tipo' => $sourceType,
+                'origen_id' => $sourceId,
+                'estado' => 'confirmado',
+                'creado_por' => $user->id,
+            ]);
+
+            $entry->lines()->createMany($normalizedLines);
+
+            return $entry;
+        });
+    }
+
+    public function recordInvoice(User $user, ClientInvoice $invoice): JournalEntry
+    {
+        $entry = $this->postEntry(
+            $user,
+            $invoice->fecha_factura,
+            "Factura {$invoice->numero_factura}",
+            'invoice',
+            $invoice->id,
+            [
+                [
+                    'cuenta_id' => $this->accountByCode('1301')->id,
+                    'descripcion' => 'Cuenta por cobrar',
+                    'debe' => $invoice->total,
+                ],
+                [
+                    'cuenta_id' => $this->accountByCode('4101')->id,
+                    'descripcion' => 'Ingreso por servicios',
+                    'haber' => (float) $invoice->subtotal - (float) $invoice->descuento,
+                ],
+                [
+                    'cuenta_id' => $this->accountByCode('2201')->id,
+                    'descripcion' => 'ITBIS por pagar',
+                    'haber' => $invoice->itbis,
+                ],
+            ],
+        );
+
+        $invoice->update(['asiento_contable_id' => $entry->id]);
+
+        return $entry;
+    }
+
+    public function recordOpeningBalance(User $user, FinancialAccount $financialAccount): ?JournalEntry
+    {
+        if ((float) $financialAccount->saldo_inicial <= 0) {
+            return null;
+        }
+
+        return $this->postEntry(
+            $user,
+            now()->toDateString(),
+            "Saldo inicial {$financialAccount->nombre}",
+            'financial_account',
+            $financialAccount->id,
+            [
+                [
+                    'cuenta_id' => $financialAccount->cuenta_contable_id,
+                    'descripcion' => 'Saldo inicial',
+                    'debe' => $financialAccount->saldo_inicial,
+                ],
+                [
+                    'cuenta_id' => $this->accountByCode('3101')->id,
+                    'descripcion' => 'Capital inicial',
+                    'haber' => $financialAccount->saldo_inicial,
+                ],
+            ],
+        );
+    }
+
+    public function recordPayment(User $user, ClientPayment $payment, FinancialAccount $financialAccount): JournalEntry
+    {
+        $appliedAmount = (float) $payment->monto;
+        $discount = (float) $payment->descuento;
+        $lines = [
+            [
+                'cuenta_id' => $financialAccount->cuenta_contable_id,
+                'descripcion' => 'Cobro recibido',
+                'debe' => $appliedAmount,
+            ],
+            [
+                'cuenta_id' => $this->accountByCode('1301')->id,
+                'descripcion' => 'Aplicación a cuenta por cobrar',
+                'haber' => $appliedAmount + $discount,
+            ],
+        ];
+
+        if ($discount > 0) {
+            $lines[] = [
+                'cuenta_id' => $this->accountByCode('5201')->id,
+                'descripcion' => 'Descuento concedido',
+                'debe' => $discount,
+            ];
+        }
+
+        $entry = $this->postEntry(
+            $user,
+            $payment->fecha_pago,
+            "Pago {$payment->numero_pago}",
+            'payment',
+            $payment->id,
+            $lines,
+        );
+
+        $payment->update([
+            'asiento_contable_id' => $entry->id,
+            $financialAccount->tipo === 'banco' ? 'cuenta_bancaria_id' : 'caja_id' => $financialAccount->id,
+        ]);
+
+        FinancialTransaction::query()->create([
+            'numero' => $this->nextNumber('TF'),
+            'tipo' => 'ingreso',
+            'fecha' => $payment->fecha_pago,
+            'monto' => $appliedAmount,
+            'moneda' => $payment->moneda,
+            'cuenta_financiera_id' => $financialAccount->id,
+            'concepto' => "Cobro {$payment->numero_pago}",
+            'origen_tipo' => 'payment',
+            'origen_id' => $payment->id,
+            'asiento_contable_id' => $entry->id,
+            'estado' => 'confirmado',
+            'registrado_por' => $user->id,
+        ]);
+
+        return $entry;
+    }
+
+    public function recordStationerySale(User $user, StationerySale $sale): JournalEntry
+    {
+        $entry = $this->postEntry(
+            $user,
+            $sale->fecha_venta,
+            "Venta de papelería {$sale->numero_venta}",
+            'stationery_sale',
+            $sale->id,
+            [
+                [
+                    'cuenta_id' => $sale->financialAccount->cuenta_contable_id,
+                    'descripcion' => 'Cobro de venta',
+                    'debe' => $sale->total,
+                ],
+                [
+                    'cuenta_id' => $this->accountByCode('4102')->id,
+                    'descripcion' => 'Ingreso por papelería',
+                    'haber' => (float) $sale->subtotal - (float) $sale->descuento,
+                ],
+                [
+                    'cuenta_id' => $this->accountByCode('2201')->id,
+                    'descripcion' => 'ITBIS por pagar',
+                    'haber' => $sale->itbis,
+                ],
+                [
+                    'cuenta_id' => $this->accountByCode('5101')->id,
+                    'descripcion' => 'Costo de ventas',
+                    'debe' => $sale->costo_total,
+                ],
+                [
+                    'cuenta_id' => $this->accountByCode('1103')->id,
+                    'descripcion' => 'Salida de inventario',
+                    'haber' => $sale->costo_total,
+                ],
+            ],
+        );
+
+        $sale->update(['asiento_contable_id' => $entry->id]);
+
+        FinancialTransaction::query()->create([
+            'numero' => $this->nextNumber('TF'),
+            'tipo' => 'ingreso',
+            'fecha' => $sale->fecha_venta,
+            'monto' => $sale->total,
+            'moneda' => $sale->financialAccount->moneda,
+            'cuenta_financiera_id' => $sale->cuenta_financiera_id,
+            'concepto' => "Venta {$sale->numero_venta}",
+            'origen_tipo' => 'stationery_sale',
+            'origen_id' => $sale->id,
+            'asiento_contable_id' => $entry->id,
+            'estado' => 'confirmado',
+            'registrado_por' => $user->id,
+        ]);
+
+        return $entry;
+    }
+
+    public function recordExpense(User $user, Expense $expense): JournalEntry
+    {
+        $entry = $this->postEntry(
+            $user,
+            $expense->fecha_gasto,
+            "Gasto {$expense->numero_gasto}",
+            'expense',
+            $expense->id,
+            [
+                [
+                    'cuenta_id' => $expense->cuenta_gasto_id,
+                    'descripcion' => $expense->concepto,
+                    'debe' => $expense->monto,
+                ],
+                [
+                    'cuenta_id' => $expense->financialAccount->cuenta_contable_id,
+                    'descripcion' => 'Pago del gasto',
+                    'haber' => $expense->monto,
+                ],
+            ],
+        );
+
+        $expense->update(['asiento_contable_id' => $entry->id]);
+
+        FinancialTransaction::query()->create([
+            'numero' => $this->nextNumber('TF'),
+            'tipo' => 'gasto',
+            'fecha' => $expense->fecha_gasto,
+            'monto' => $expense->monto,
+            'moneda' => $expense->financialAccount->moneda,
+            'cuenta_financiera_id' => $expense->cuenta_financiera_id,
+            'concepto' => $expense->concepto,
+            'origen_tipo' => 'expense',
+            'origen_id' => $expense->id,
+            'asiento_contable_id' => $entry->id,
+            'estado' => 'confirmado',
+            'registrado_por' => $user->id,
+        ]);
+
+        return $entry;
+    }
+
+    public function recordTransfer(
+        User $user,
+        string $date,
+        string $concept,
+        FinancialAccount $source,
+        FinancialAccount $destination,
+        float $amount,
+    ): JournalEntry {
+        if ($source->id === $destination->id) {
+            throw new InvalidArgumentException('La cuenta de origen y destino deben ser diferentes.');
+        }
+
+        if ($source->moneda !== $destination->moneda) {
+            throw new InvalidArgumentException('No se pueden traspasar fondos entre monedas diferentes.');
+        }
+
+        $sourceId = (string) Str::uuid();
+        $entry = $this->postEntry(
+            $user,
+            $date,
+            $concept,
+            'transfer',
+            $sourceId,
+            [
+                [
+                    'cuenta_id' => $destination->cuenta_contable_id,
+                    'descripcion' => 'Entrada del traspaso',
+                    'debe' => $amount,
+                ],
+                [
+                    'cuenta_id' => $source->cuenta_contable_id,
+                    'descripcion' => 'Salida del traspaso',
+                    'haber' => $amount,
+                ],
+            ],
+        );
+
+        FinancialTransaction::query()->create([
+            'numero' => $this->nextNumber('TF'),
+            'tipo' => 'traspaso',
+            'fecha' => $date,
+            'monto' => $amount,
+            'moneda' => $source->moneda,
+            'cuenta_financiera_id' => $source->id,
+            'cuenta_contraparte_id' => $destination->id,
+            'concepto' => $concept,
+            'origen_tipo' => 'transfer',
+            'origen_id' => $sourceId,
+            'asiento_contable_id' => $entry->id,
+            'estado' => 'confirmado',
+            'registrado_por' => $user->id,
+        ]);
+
+        return $entry;
+    }
+
+    private function nextNumber(string $prefix): string
+    {
+        return sprintf(
+            '%s-%s-%s',
+            $prefix,
+            now()->format('Ymd'),
+            Str::upper(Str::random(8)),
+        );
+    }
+}

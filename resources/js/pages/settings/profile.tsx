@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/profile';
+import { edit as editSecurity } from '@/routes/security';
 import type { Auth } from '@/types';
 /* @chisel-email-verification */
 import { send } from '@/routes/verification';
@@ -61,15 +62,15 @@ export default function Profile(
 
     return (
         <>
-            <Head title="Profile settings" />
+            <Head title="Configuración del perfil" />
 
-            <h1 className="sr-only">Profile settings</h1>
+            <h1 className="sr-only">Configuración del perfil</h1>
 
             <div className="space-y-6">
                 <Heading
                     variant="small"
-                    title="Profile"
-                    description="Update your name and email address"
+                    title="Perfil"
+                    description="Actualiza tu nombre y dirección de correo"
                 />
 
                 <form onSubmit={submitAvatar} className="space-y-4">
@@ -126,7 +127,7 @@ export default function Profile(
                     {({ processing, errors }) => (
                         <>
                             <div className="grid gap-2">
-                                <Label htmlFor="name">Name</Label>
+                                <Label htmlFor="name">Nombre</Label>
 
                                 <Input
                                     id="name"
@@ -145,7 +146,7 @@ export default function Profile(
                             </div>
 
                             <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
+                                <Label htmlFor="email">Correo electrónico</Label>
 
                                 <Input
                                     id="email"
@@ -196,12 +197,27 @@ export default function Profile(
                                     disabled={processing}
                                     data-test="update-profile-button"
                                 >
-                                    Save
+                                    Guardar
                                 </Button>
                             </div>
                         </>
                     )}
                 </Form>
+
+                <div className="space-y-3 rounded-lg border p-4">
+                    <div>
+                        <h2 className="font-medium">Contraseña</h2>
+                        <p className="text-sm text-muted-foreground">
+                            Cambia tu contraseña actual desde la configuración de
+                            seguridad.
+                        </p>
+                    </div>
+                    <Button variant="outline" asChild>
+                        <Link href={editSecurity()}>
+                            Cambiar contraseña
+                        </Link>
+                    </Button>
+                </div>
             </div>
 
             <DeleteUser />
@@ -212,7 +228,7 @@ export default function Profile(
 Profile.layout = {
     breadcrumbs: [
         {
-            title: 'Profile settings',
+            title: 'Configuración del perfil',
             href: edit(),
         },
     ],

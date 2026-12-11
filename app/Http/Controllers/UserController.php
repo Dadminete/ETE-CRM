@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRolesRequest;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\RoleManagerGuard;
@@ -24,7 +25,22 @@ class UserController extends Controller
         'clients' => 'Clientes',
         'services' => 'Servicios',
         'billing' => 'Facturación',
+        'accounting' => 'Contabilidad',
+        'stationery' => 'Papelería',
+        'expenses' => 'Gastos',
         'network' => 'Red',
+    ];
+
+    private const PERMISSION_MODULE_ORDER = [
+        'dashboard' => 1,
+        'users' => 2,
+        'clients' => 3,
+        'services' => 4,
+        'billing' => 5,
+        'accounting' => 6,
+        'stationery' => 7,
+        'expenses' => 8,
+        'network' => 9,
     ];
 
     public function index(Request $request, SupabasePrivateStorage $storage): Response
@@ -77,7 +93,11 @@ class UserController extends Controller
         $permissions = $activeRoles
             ->flatMap(fn (Role $role) => $role->permissions->where('is_active', true))
             ->unique('id')
-            ->sortBy(['module', 'label'])
+            ->sortBy(fn (Permission $permission): string => sprintf(
+                '%02d-%s',
+                self::PERMISSION_MODULE_ORDER[$permission->module] ?? 99,
+                $permission->label,
+            ))
             ->groupBy('module')
             ->map(fn (Collection $modulePermissions, string $module): array => [
                 'module' => $module,

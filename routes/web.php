@@ -1,16 +1,20 @@
 <?php
 
+use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDashboardController;
 use App\Http\Controllers\ClientEquipmentServicesController;
 use App\Http\Controllers\ClientProfileController;
 use App\Http\Controllers\ClientSubscriptionController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FirstUserSetupController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\RoleManagementController;
 use App\Http\Controllers\ServiceCatalogController;
 use App\Http\Controllers\ServiceCategoryController;
 use App\Http\Controllers\ServicePlanController;
+use App\Http\Controllers\StationeryController;
 use App\Http\Controllers\UserController;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -69,6 +73,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/clients', [ClientController::class, 'store'])->name('clients.store');
     Route::patch('/clients/{client}', [ClientController::class, 'update'])->name('clients.update');
     Route::patch('/clients/{client}/status', [ClientController::class, 'updateStatus'])->name('clients.status.update');
+
+    Route::get('/accounting', [AccountingController::class, 'index'])->name('accounting.index');
+    Route::post('/accounting/financial-accounts', [AccountingController::class, 'storeFinancialAccount'])
+        ->name('accounting.financial-accounts.store');
+    Route::post('/accounting/transfers', [AccountingController::class, 'storeTransfer'])
+        ->name('accounting.transfers.store');
+
+    Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+    Route::post('/invoices', [InvoiceController::class, 'store'])->name('invoices.store');
+    Route::post('/invoices/payments', [InvoiceController::class, 'storePayment'])->name('invoices.payments.store');
+
+    Route::get('/stationery', [StationeryController::class, 'index'])->name('stationery.index');
+    Route::post('/stationery/products', [StationeryController::class, 'storeProduct'])->name('stationery.products.store');
+    Route::post('/stationery/sales', [StationeryController::class, 'storeSale'])->name('stationery.sales.store');
+
+    Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+    Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
 
     Route::get('/services', [ServiceCatalogController::class, 'index'])->name('services.index');
     Route::post('/services', [ServiceCatalogController::class, 'store'])->name('services.store');

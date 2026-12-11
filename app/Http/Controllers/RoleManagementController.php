@@ -26,7 +26,22 @@ class RoleManagementController extends Controller
         'clients' => 'Clientes',
         'services' => 'Servicios',
         'billing' => 'Facturación',
+        'accounting' => 'Contabilidad',
+        'stationery' => 'Papelería',
+        'expenses' => 'Gastos',
         'network' => 'Red',
+    ];
+
+    private const MODULE_ORDER = [
+        'dashboard' => 1,
+        'users' => 2,
+        'clients' => 3,
+        'services' => 4,
+        'billing' => 5,
+        'accounting' => 6,
+        'stationery' => 7,
+        'expenses' => 8,
+        'network' => 9,
     ];
 
     public function index(Request $request): Response
@@ -88,6 +103,7 @@ class RoleManagementController extends Controller
                     ])->values(),
                 ])->values(),
             ])
+            ->sortBy(fn (array $group): int => self::MODULE_ORDER[$group['module']] ?? 99)
             ->values();
 
         return Inertia::render('security/permissions', [
@@ -322,6 +338,7 @@ class RoleManagementController extends Controller
                     'description' => $permission->description,
                 ])->values(),
             ])
+            ->sortBy(fn (array $group): int => self::MODULE_ORDER[$group['module']] ?? 99)
             ->values();
     }
 }

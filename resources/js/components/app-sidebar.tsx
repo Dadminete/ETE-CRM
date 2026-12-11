@@ -52,8 +52,7 @@ const sidebarNavItems: SidebarNavItem[] = [
         title: 'Banco',
         icon: Landmark,
         children: [
-            { title: 'Dashboard Bancos', disabled: true },
-            { title: 'Gestión de Banco', disabled: true },
+            { title: 'Cuentas y bancos', href: '/accounting' },
         ],
     },
     {
@@ -65,12 +64,9 @@ const sidebarNavItems: SidebarNavItem[] = [
         title: 'Cajas Chicas',
         icon: Wallet,
         children: [
-            { title: 'Apertura & Cierre', disabled: true },
-            { title: 'Dashboard Cajas', disabled: true },
-            { title: 'Listado Cajas', disabled: true },
-            { title: 'Reporte de Gastos', disabled: true },
-            { title: 'Reporte de Ingresos', disabled: true },
-            { title: 'Resolución Discrepancias', disabled: true },
+            { title: 'Cajas y movimientos', href: '/accounting' },
+            { title: 'Gastos', href: '/expenses' },
+            { title: 'Ingresos', href: '/invoices' },
         ],
     },
     {
@@ -96,30 +92,17 @@ const sidebarNavItems: SidebarNavItem[] = [
         title: 'Contabilidad',
         icon: Calculator,
         children: [
-            { title: 'Ajustes Financieros', disabled: true },
-            { title: 'Categorías Cuentas', disabled: true },
-            { title: 'Cuentas Contables', disabled: true },
-            { title: 'Cuentas por Cobrar', disabled: true },
-            { title: 'Cuentas por Pagar', disabled: true },
-            { title: 'Dashboard Contabilidad', disabled: true },
-            { title: 'Finanzas', disabled: true },
-            { title: 'Ingresos & Gastos', disabled: true },
-            { title: 'Traspasos', disabled: true },
+            { title: 'Dashboard Contabilidad', href: '/accounting' },
+            { title: 'Cuentas por Cobrar', href: '/invoices' },
+            { title: 'Ingresos & Gastos', href: '/expenses' },
+            { title: 'Traspasos', href: '/accounting' },
         ],
     },
     {
         title: 'Facturas',
         icon: Receipt,
         children: [
-            { title: 'Crear Facturas', disabled: true },
-            { title: 'Dashboard Facturas', disabled: true },
-            { title: 'Facturas Anuladas', disabled: true },
-            { title: 'Facturas Pagas', disabled: true },
-            { title: 'Facturas Pendientes', disabled: true },
-            { title: 'Pagar Facturas', disabled: true },
-            { title: 'Pagos Parciales', disabled: true },
-            { title: 'Pagos por Mes', disabled: true },
-            { title: 'Recordatorio de Pago', disabled: true },
+            { title: 'Facturas y cobros', href: '/invoices' },
         ],
     },
     {
@@ -131,12 +114,7 @@ const sidebarNavItems: SidebarNavItem[] = [
         title: 'Papelería',
         icon: ShoppingBag,
         children: [
-            { title: 'Categorías', disabled: true },
-            { title: 'Dashboard Papelería', disabled: true },
-            { title: 'Listado Papelería', disabled: true },
-            { title: 'Listado de Ventas', disabled: true },
-            { title: 'Productos', disabled: true },
-            { title: 'Ventas', disabled: true },
+            { title: 'Productos y ventas', href: '/stationery' },
         ],
     },
     {
@@ -233,6 +211,18 @@ export function AppSidebar() {
                         return auth.canViewServices;
                     }
 
+                    if (item.title === 'Banco' || item.title === 'Cajas Chicas' || item.title === 'Contabilidad') {
+                        return auth.canViewAccounting;
+                    }
+
+                    if (item.title === 'Facturas') {
+                        return auth.canViewInvoices;
+                    }
+
+                    if (item.title === 'Papelería') {
+                        return auth.canViewStationery;
+                    }
+
                     return true;
                 })
                 .map((item) =>
@@ -279,6 +269,9 @@ export function AppSidebar() {
             auth.canManageRoles,
             auth.canViewClients,
             auth.canViewDashboard,
+            auth.canViewAccounting,
+            auth.canViewInvoices,
+            auth.canViewStationery,
             auth.canViewServices,
             auth.canViewUsers,
             auth.inactiveClientsCount,

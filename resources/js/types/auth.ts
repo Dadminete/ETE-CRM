@@ -22,6 +22,10 @@ export type Auth = {
     canViewClients: boolean;
     canManageClients: boolean;
     canViewServices: boolean;
+    canViewAccounting: boolean;
+    canViewInvoices: boolean;
+    canViewStationery: boolean;
+    canViewExpenses: boolean;
     inactiveClientsCount: number | null;
 };
 

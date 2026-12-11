@@ -71,6 +71,36 @@ class RolePermissionSeeder extends Seeder
                 'module' => 'billing',
                 'description' => 'Registrar pagos de clientes.',
             ],
+            'accounting.view' => [
+                'label' => 'Ver contabilidad',
+                'module' => 'accounting',
+                'description' => 'Consultar cuentas, asientos y saldos financieros.',
+            ],
+            'accounting.manage' => [
+                'label' => 'Administrar contabilidad',
+                'module' => 'accounting',
+                'description' => 'Crear cuentas financieras y registrar traspasos.',
+            ],
+            'stationery.view' => [
+                'label' => 'Ver papelería',
+                'module' => 'stationery',
+                'description' => 'Consultar productos, inventario y ventas de papelería.',
+            ],
+            'stationery.manage' => [
+                'label' => 'Administrar papelería',
+                'module' => 'stationery',
+                'description' => 'Crear productos y registrar ventas de papelería.',
+            ],
+            'expenses.view' => [
+                'label' => 'Ver gastos',
+                'module' => 'expenses',
+                'description' => 'Consultar gastos registrados.',
+            ],
+            'expenses.manage' => [
+                'label' => 'Registrar gastos',
+                'module' => 'expenses',
+                'description' => 'Registrar gastos y contabilizarlos.',
+            ],
             'routers.view' => [
                 'label' => 'Consultar routers',
                 'module' => 'network',
@@ -127,6 +157,11 @@ class RolePermissionSeeder extends Seeder
                             'invoices.view',
                             'payments.view',
                             'payments.record',
+                            'accounting.view',
+                            'stationery.view',
+                            'stationery.manage',
+                            'expenses.view',
+                            'expenses.manage',
                         ])->pluck('id')
                         : Permission::query()->whereIn('name', [
                             'dashboard.view',
@@ -134,6 +169,9 @@ class RolePermissionSeeder extends Seeder
                             'services.view',
                             'invoices.view',
                             'payments.view',
+                            'accounting.view',
+                            'stationery.view',
+                            'expenses.view',
                         ])->pluck('id'),
                 );
             }

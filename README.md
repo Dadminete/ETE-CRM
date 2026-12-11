@@ -66,9 +66,23 @@ El comando oculta la contraseña, valida que tenga al menos 12 caracteres y pide
 confirmar que la persona controla el email. La primera cuenta recibe el rol de
 Administrador; las siguientes quedan sin rol hasta que se les asigne uno.
 
-Para entregar enlaces de recuperación, configura las variables `MAIL_*` en
-`.env`; el valor predeterminado de desarrollo registra los correos en logs en
-lugar de enviarlos.
+Para entregar enlaces de recuperación y verificaciones de correo, configura las
+variables `MAIL_*` en `.env`. Para Gmail usa una contraseña de aplicación de
+Google, nunca la contraseña normal:
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtp
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=empresatecnologicadeleste@gmail.com
+MAIL_PASSWORD=<contraseña-de-aplicación>
+MAIL_FROM_ADDRESS=empresatecnologicadeleste@gmail.com
+MAIL_FROM_NAME="${APP_NAME}"
+```
+
+La contraseña debe existir solo en el entorno del servidor o en los secretos
+de Vercel; no se debe guardar en Git.
 
 La pantalla de acceso usa la identidad de ETE y presenta la administración de
 clientes, facturación y servicios de internet como contexto del CRM. No hay
@@ -81,6 +95,34 @@ Las migraciones crean las tablas vacías `clientes`, `facturas_clientes` y
 importan filas de los archivos SQL, que pueden contener datos personales y de
 pagos. Cualquier importación futura debe validarse y ejecutarse con copias
 anonimizadas.
+
+## Contabilidad, facturación y tesorería
+
+Los módulos de facturación de servicios, ventas de papelería, gastos y
+traspasos utilizan un único libro contable. Cada operación confirmada crea un
+asiento balanceado y una transacción financiera vinculada a una caja o cuenta
+bancaria. Los saldos visibles de tesorería se calculan desde esos movimientos,
+no desde valores editables manualmente.
+
+- Las facturas generan cuentas por cobrar, ingresos e ITBIS por pagar.
+- Los pagos aplican el saldo de la factura y afectan la caja o banco elegido.
+- Las ventas de papelería descuentan inventario y registran ingreso, ITBIS y
+  costo de ventas.
+- Los gastos afectan la cuenta financiera y la cuenta de resultado seleccionada.
+- Los traspasos mueven fondos entre cuentas sin afectar ingresos ni gastos.
+
+La migración `2026_12_11_000001_create_accounting_foundation.php` crea el
+catálogo inicial, las tablas contables y los registros de papelería y gastos.
+Debe aplicarse explícitamente con respaldo previo:
+
+```powershell
+php artisan migrate --pretend --force
+php artisan migrate --force
+php artisan db:seed --class=RolePermissionSeeder --force
+```
+
+El seeder actualiza permisos sin borrar configuraciones existentes. No ejecutes
+la migración automáticamente durante el arranque del contenedor.
 
 ## Supabase
 

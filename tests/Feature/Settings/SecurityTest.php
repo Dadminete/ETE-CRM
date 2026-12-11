@@ -45,6 +45,18 @@ class SecurityTest extends TestCase
             );
     }
 
+    public function test_unverified_users_can_open_security_settings_after_confirming_their_password(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->get(route('security.edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('settings/security'));
+    }
+
     /* @chisel-password-confirmation */
     public function test_security_page_requires_password_confirmation_when_enabled()
     {

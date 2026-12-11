@@ -1,0 +1,175 @@
+import { Head, useForm } from '@inertiajs/react';
+import { Landmark, Plus, RefreshCw } from 'lucide-react';
+import type { FormEvent } from 'react';
+import InputError from '@/components/input-error';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
+type FinancialAccount = {
+    id: string;
+    nombre: string;
+    tipo: 'caja' | 'banco';
+    moneda: string;
+    banco: string | null;
+    numero_cuenta: string | null;
+    saldo_inicial: string;
+    saldo_actual: string;
+    activa: boolean;
+    cuenta_contable: string;
+};
+
+type Entry = {
+    id: string;
+    numero: string;
+    fecha: string;
+    concepto: string;
+    origen_tipo: string;
+    debe: string;
+    haber: string;
+};
+
+type Props = {
+    financialAccounts: FinancialAccount[];
+    entries: Entry[];
+    metrics: { cash: number; banks: number; income: number; expenses: number };
+    canManage: boolean;
+};
+
+function money(value: number | string) {
+    return new Intl.NumberFormat('es-DO', {
+        style: 'currency',
+        currency: 'DOP',
+        minimumFractionDigits: 2,
+    }).format(Number(value));
+}
+
+export default function AccountingIndex({ financialAccounts, entries, metrics, canManage }: Props) {
+    const accountForm = useForm({
+        nombre: '',
+        tipo: 'caja',
+        moneda: 'DOP',
+        banco: '',
+        numero_cuenta: '',
+        saldo_inicial: '0',
+    });
+    const transferForm = useForm({
+        fecha: new Date().toISOString().slice(0, 10),
+        concepto: '',
+        cuenta_origen_id: '',
+        cuenta_destino_id: '',
+        monto: '',
+    });
+
+    function createAccount(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        accountForm.post('/accounting/financial-accounts', {
+            preserveScroll: true,
+            onSuccess: () => accountForm.reset(),
+        });
+    }
+
+    function createTransfer(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        transferForm.post('/accounting/transfers', {
+            preserveScroll: true,
+            onSuccess: () => transferForm.reset('concepto', 'monto'),
+        });
+    }
+
+    return (
+        <>
+            <Head title="Contabilidad" />
+            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+                <header className="flex items-center gap-3">
+                    <Landmark className="size-7 text-primary" />
+                    <div>
+                        <h1 className="text-2xl font-semibold tracking-tight">Contabilidad y tesorería</h1>
+                        <p className="text-sm text-muted-foreground">
+                            Los saldos provienen de los asientos confirmados, no de registros manuales.
+                        </p>
+                    </div>
+                </header>
+
+                <div className="grid gap-4 md:grid-cols-4">
+                    {[
+                        ['Caja', metrics.cash],
+                        ['Bancos', metrics.banks],
+                        ['Ingresos del mes', metrics.income],
+                        ['Gastos del mes', metrics.expenses],
+                    ].map(([label, value]) => (
+                        <Card key={String(label)}>
+                            <CardHeader className="pb-2"><CardDescription>{label}</CardDescription></CardHeader>
+                            <CardContent><p className="text-2xl font-semibold">{money(Number(value))}</p></CardContent>
+                        </Card>
+                    ))}
+                </div>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Cajas y cuentas bancarias</CardTitle>
+                        <CardDescription>Saldo inicial más movimientos contables confirmados.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead><tr className="border-b text-left"><th className="p-2">Cuenta</th><th>Tipo</th><th>Cuenta contable</th><th className="text-right">Saldo</th></tr></thead>
+                            <tbody>{financialAccounts.map((account) => (
+                                <tr key={account.id} className="border-b">
+                                    <td className="p-2"><strong>{account.nombre}</strong>{account.banco && <span className="block text-xs text-muted-foreground">{account.banco} · {account.numero_cuenta}</span>}</td>
+                                    <td>{account.tipo}</td>
+                                    <td>{account.cuenta_contable}</td>
+                                    <td className="text-right font-medium">{money(account.saldo_actual)} {account.moneda}</td>
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    </CardContent>
+                </Card>
+
+                {canManage && (
+                    <div className="grid gap-6 xl:grid-cols-2">
+                        <Card>
+                            <CardHeader><CardTitle>Nueva cuenta financiera</CardTitle></CardHeader>
+                            <CardContent>
+                                <form className="grid gap-4" onSubmit={createAccount}>
+                                    <div><Label htmlFor="account-name">Nombre</Label><Input id="account-name" value={accountForm.data.nombre} onChange={(event) => accountForm.setData('nombre', event.target.value)} /><InputError message={accountForm.errors.nombre} /></div>
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <div><Label htmlFor="account-type">Tipo</Label><select id="account-type" className="h-9 w-full rounded-md border bg-background px-3" value={accountForm.data.tipo} onChange={(event) => accountForm.setData('tipo', event.target.value)}><option value="caja">Caja</option><option value="banco">Banco</option></select></div>
+                                        <div><Label htmlFor="account-currency">Moneda</Label><Input id="account-currency" maxLength={3} value={accountForm.data.moneda} onChange={(event) => accountForm.setData('moneda', event.target.value.toUpperCase())} /><InputError message={accountForm.errors.moneda} /></div>
+                                    </div>
+                                    {accountForm.data.tipo === 'banco' && <div><Label htmlFor="bank-name">Banco</Label><Input id="bank-name" value={accountForm.data.banco} onChange={(event) => accountForm.setData('banco', event.target.value)} /><InputError message={accountForm.errors.banco} /></div>}
+                                    <div><Label htmlFor="account-number">Número de cuenta</Label><Input id="account-number" value={accountForm.data.numero_cuenta} onChange={(event) => accountForm.setData('numero_cuenta', event.target.value)} /></div>
+                                    <div><Label htmlFor="opening-balance">Saldo inicial</Label><Input id="opening-balance" type="number" min="0" step="0.01" value={accountForm.data.saldo_inicial} onChange={(event) => accountForm.setData('saldo_inicial', event.target.value)} /><InputError message={accountForm.errors.saldo_inicial} /></div>
+                                    <Button type="submit" disabled={accountForm.processing}><Plus className="size-4" />Crear cuenta</Button>
+                                </form>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardHeader><CardTitle>Traspaso entre cuentas</CardTitle><CardDescription>Genera un asiento balanceado sin afectar ingresos ni gastos.</CardDescription></CardHeader>
+                            <CardContent>
+                                <form className="grid gap-4" onSubmit={createTransfer}>
+                                    <div><Label htmlFor="transfer-date">Fecha</Label><Input id="transfer-date" type="date" value={transferForm.data.fecha} onChange={(event) => transferForm.setData('fecha', event.target.value)} /></div>
+                                    <div><Label htmlFor="transfer-concept">Concepto</Label><Input id="transfer-concept" value={transferForm.data.concepto} onChange={(event) => transferForm.setData('concepto', event.target.value)} /><InputError message={transferForm.errors.concepto} /></div>
+                                    <div><Label htmlFor="transfer-source">Origen</Label><select id="transfer-source" className="h-9 w-full rounded-md border bg-background px-3" value={transferForm.data.cuenta_origen_id} onChange={(event) => transferForm.setData('cuenta_origen_id', event.target.value)}><option value="">Seleccione...</option>{financialAccounts.map((account) => <option key={account.id} value={account.id}>{account.nombre}</option>)}</select><InputError message={transferForm.errors.cuenta_origen_id} /></div>
+                                    <div><Label htmlFor="transfer-destination">Destino</Label><select id="transfer-destination" className="h-9 w-full rounded-md border bg-background px-3" value={transferForm.data.cuenta_destino_id} onChange={(event) => transferForm.setData('cuenta_destino_id', event.target.value)}><option value="">Seleccione...</option>{financialAccounts.map((account) => <option key={account.id} value={account.id}>{account.nombre}</option>)}</select><InputError message={transferForm.errors.cuenta_destino_id} /></div>
+                                    <div><Label htmlFor="transfer-amount">Monto</Label><Input id="transfer-amount" type="number" min="0.01" step="0.01" value={transferForm.data.monto} onChange={(event) => transferForm.setData('monto', event.target.value)} /><InputError message={transferForm.errors.monto} /></div>
+                                    <Button type="submit" disabled={transferForm.processing}><RefreshCw className="size-4" />Registrar traspaso</Button>
+                                </form>
+                            </CardContent>
+                        </Card>
+                    </div>
+                )}
+
+                <Card>
+                    <CardHeader><CardTitle>Últimos asientos contables</CardTitle></CardHeader>
+                    <CardContent className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead><tr className="border-b text-left"><th className="p-2">Número</th><th>Fecha</th><th>Concepto</th><th>Origen</th><th className="text-right">Débito</th><th className="text-right">Crédito</th></tr></thead>
+                            <tbody>{entries.map((entry) => <tr key={entry.id} className="border-b"><td className="p-2 font-mono text-xs">{entry.numero}</td><td>{entry.fecha}</td><td>{entry.concepto}</td><td>{entry.origen_tipo}</td><td className="text-right">{money(entry.debe)}</td><td className="text-right">{money(entry.haber)}</td></tr>)}</tbody>
+                        </table>
+                    </CardContent>
+                </Card>
+            </div>
+        </>
+    );
+}
