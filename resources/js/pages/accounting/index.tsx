@@ -10,10 +10,14 @@ import { Label } from '@/components/ui/label';
 type FinancialAccount = {
     id: string;
     nombre: string;
-    tipo: 'caja' | 'banco';
+    tipo: 'caja' | 'ahorro' | 'digital' | 'tarjeta';
     moneda: string;
     banco: string | null;
+    institucion_bancaria_id: string | null;
     numero_cuenta: string | null;
+    limite_credito: string | null;
+    fecha_cierre: string | null;
+    fecha_pago: string | null;
     saldo_inicial: string;
     saldo_actual: string;
     activa: boolean;
@@ -21,7 +25,24 @@ type FinancialAccount = {
     has_transactions: boolean;
 };
 
-type SelectedAccount = Omit<FinancialAccount, 'saldo_inicial' | 'activa' | 'has_transactions'>;
+type SelectedAccount = Omit<FinancialAccount, 'saldo_inicial' | 'activa' | 'has_transactions'> & {
+    credito_disponible: string | null;
+};
+
+type SelectedBank = {
+    id: string;
+    nombre: string;
+    accounts: Array<{
+        id: string;
+        nombre: string;
+        tipo: 'caja' | 'ahorro' | 'digital' | 'tarjeta';
+        numero_cuenta: string | null;
+        saldo_actual: string;
+        limite_credito: string | null;
+        credito_disponible: string | null;
+        moneda: string;
+    }>;
+};
 
 type Entry = {
     id: string;
@@ -35,9 +56,11 @@ type Entry = {
 
 type Props = {
     financialAccounts: FinancialAccount[];
+    bankInstitutions: string[];
     selectedAccount: SelectedAccount | null;
+    selectedBank: SelectedBank | null;
     entries: Entry[];
-    metrics: { cash: number; banks: number; income: number; expenses: number };
+    metrics: { cash: number; banks: number; creditUsed: number; income: number; expenses: number };
     canManage: boolean;
 };
 
@@ -49,14 +72,17 @@ function money(value: number | string) {
     }).format(Number(value));
 }
 
-export default function AccountingIndex({ financialAccounts, selectedAccount, entries, metrics, canManage }: Props) {
+export default function AccountingIndex({ financialAccounts, bankInstitutions, selectedAccount, selectedBank, entries, metrics, canManage }: Props) {
     const accountForm = useForm({
         nombre: '',
         tipo: 'caja',
         moneda: 'DOP',
-        banco: '',
+        institucion_bancaria: '',
         numero_cuenta: '',
         saldo_inicial: '0',
+        limite_credito: '',
+        fecha_cierre: '',
+        fecha_pago: '',
     });
     const transferForm = useForm({
         fecha: new Date().toISOString().slice(0, 10),
@@ -111,21 +137,66 @@ export default function AccountingIndex({ financialAccounts, selectedAccount, en
                         <CardHeader>
                             <CardTitle>{selectedAccount.nombre}</CardTitle>
                             <CardDescription>
-                                {selectedAccount.tipo === 'banco' ? 'Cuenta bancaria' : 'Caja'} · {selectedAccount.cuenta_contable}
+                                {selectedAccount.tipo === 'tarjeta'
+                                    ? 'Tarjeta de crédito'
+                                    : selectedAccount.tipo === 'caja'
+                                      ? 'Caja'
+                                      : 'Cuenta bancaria'} · {selectedAccount.cuenta_contable}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="grid gap-2 text-sm sm:grid-cols-3">
                             <div><span className="text-muted-foreground">Banco:</span> {selectedAccount.banco ?? 'No aplica'}</div>
                             <div><span className="text-muted-foreground">Número:</span> {selectedAccount.numero_cuenta ?? 'Sin número'}</div>
-                            <div><span className="text-muted-foreground">Saldo:</span> <strong>{money(selectedAccount.saldo_actual)} {selectedAccount.moneda}</strong></div>
+                            <div>
+                                <span className="text-muted-foreground">
+                                    {selectedAccount.tipo === 'tarjeta' ? 'Crédito utilizado:' : 'Saldo:'}
+                                </span>{' '}
+                                <strong>{money(selectedAccount.saldo_actual)} {selectedAccount.moneda}</strong>
+                            </div>
+                            {selectedAccount.tipo === 'tarjeta' && (
+                                <>
+                                    <div><span className="text-muted-foreground">Límite:</span> {money(selectedAccount.limite_credito ?? 0)}</div>
+                                    <div><span className="text-muted-foreground">Disponible:</span> {money(selectedAccount.credito_disponible ?? 0)}</div>
+                                    <div><span className="text-muted-foreground">Cierre / pago:</span> {selectedAccount.fecha_cierre ?? '-'} / {selectedAccount.fecha_pago ?? '-'}</div>
+                                </>
+                            )}
                         </CardContent>
                     </Card>
                 )}
 
-                <div className="grid gap-4 md:grid-cols-4">
+                {selectedBank && (
+                    <Card className="border-primary/40">
+                        <CardHeader>
+                            <CardTitle>{selectedBank.nombre}</CardTitle>
+                            <CardDescription>Cuentas agrupadas en esta institución bancaria.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                            {selectedBank.accounts.map((account) => (
+                                <div key={account.id} className="rounded-lg border p-4">
+                                    <p className="font-medium">{account.nombre}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {account.tipo === 'tarjeta' ? 'Tarjeta de crédito' : account.tipo} · {account.numero_cuenta ?? 'Sin número'}
+                                    </p>
+                                    {account.tipo === 'tarjeta' ? (
+                                        <div className="mt-3 space-y-1 text-sm">
+                                            <p>Crédito utilizado: <strong>{money(account.saldo_actual)}</strong></p>
+                                            <p>Límite: {money(account.limite_credito ?? 0)}</p>
+                                            <p>Disponible: <strong>{money(account.credito_disponible ?? 0)}</strong></p>
+                                        </div>
+                                    ) : (
+                                        <p className="mt-3 text-sm">Saldo: <strong>{money(account.saldo_actual)} {account.moneda}</strong></p>
+                                    )}
+                                </div>
+                            ))}
+                        </CardContent>
+                    </Card>
+                )}
+
+                <div className="grid gap-4 md:grid-cols-5">
                     {[
                         ['Caja', metrics.cash],
-                        ['Bancos', metrics.banks],
+                        ['Ahorro y digitales', metrics.banks],
+                        ['Crédito utilizado', metrics.creditUsed],
                         ['Ingresos del mes', metrics.income],
                         ['Gastos del mes', metrics.expenses],
                     ].map(([label, value]) => (
@@ -147,9 +218,12 @@ export default function AccountingIndex({ financialAccounts, selectedAccount, en
                             <tbody>{financialAccounts.map((account) => (
                                 <tr key={account.id} className={`border-b ${selectedAccount?.id === account.id ? 'bg-muted/50' : ''}`}>
                                     <td className="p-2"><strong>{account.nombre}</strong>{account.banco && <span className="block text-xs text-muted-foreground">{account.banco} · {account.numero_cuenta}</span>}</td>
-                                    <td>{account.tipo}</td>
+                                    <td>{account.tipo === 'tarjeta' ? 'Tarjeta de crédito' : account.tipo}</td>
                                     <td>{account.cuenta_contable}</td>
-                                    <td className="text-right font-medium">{money(account.saldo_actual)} {account.moneda}</td>
+                                    <td className="text-right font-medium">
+                                        {account.tipo === 'tarjeta' ? 'Utilizado ' : ''}
+                                        {money(account.saldo_actual)} {account.moneda}
+                                    </td>
                                     {canManage && (
                                         <td className="text-right">
                                             <Button
@@ -179,12 +253,37 @@ export default function AccountingIndex({ financialAccounts, selectedAccount, en
                                 <form className="grid gap-4" onSubmit={createAccount}>
                                     <div><Label htmlFor="account-name">Nombre</Label><Input id="account-name" value={accountForm.data.nombre} onChange={(event) => accountForm.setData('nombre', event.target.value)} /><InputError message={accountForm.errors.nombre} /></div>
                                     <div className="grid gap-4 sm:grid-cols-2">
-                                        <div><Label htmlFor="account-type">Tipo</Label><select id="account-type" className="h-9 w-full rounded-md border bg-background px-3" value={accountForm.data.tipo} onChange={(event) => accountForm.setData('tipo', event.target.value)}><option value="caja">Caja</option><option value="banco">Banco</option></select></div>
+                                        <div><Label htmlFor="account-type">Tipo</Label><select id="account-type" className="h-9 w-full rounded-md border bg-background px-3" value={accountForm.data.tipo} onChange={(event) => accountForm.setData('tipo', event.target.value)}><option value="caja">Caja</option><option value="ahorro">Cuenta de ahorro</option><option value="digital">Cuenta digital</option><option value="tarjeta">Tarjeta de crédito</option></select></div>
                                         <div><Label htmlFor="account-currency">Moneda</Label><Input id="account-currency" maxLength={3} value={accountForm.data.moneda} onChange={(event) => accountForm.setData('moneda', event.target.value.toUpperCase())} /><InputError message={accountForm.errors.moneda} /></div>
                                     </div>
-                                    {accountForm.data.tipo === 'banco' && <div><Label htmlFor="bank-name">Banco</Label><Input id="bank-name" value={accountForm.data.banco} onChange={(event) => accountForm.setData('banco', event.target.value)} /><InputError message={accountForm.errors.banco} /></div>}
+                                    {accountForm.data.tipo !== 'caja' && (
+                                        <div>
+                                            <Label htmlFor="bank-name">Banco</Label>
+                                            <Input
+                                                id="bank-name"
+                                                list="bank-institutions"
+                                                value={accountForm.data.institucion_bancaria}
+                                                onChange={(event) => accountForm.setData('institucion_bancaria', event.target.value)}
+                                            />
+                                            <datalist id="bank-institutions">
+                                                {bankInstitutions.map((institution) => (
+                                                    <option key={institution} value={institution} />
+                                                ))}
+                                            </datalist>
+                                            <InputError message={accountForm.errors.institucion_bancaria} />
+                                        </div>
+                                    )}
                                     <div><Label htmlFor="account-number">Número de cuenta</Label><Input id="account-number" value={accountForm.data.numero_cuenta} onChange={(event) => accountForm.setData('numero_cuenta', event.target.value)} /></div>
-                                    <div><Label htmlFor="opening-balance">Saldo inicial</Label><Input id="opening-balance" type="number" min="0" step="0.01" value={accountForm.data.saldo_inicial} onChange={(event) => accountForm.setData('saldo_inicial', event.target.value)} /><InputError message={accountForm.errors.saldo_inicial} /></div>
+                                    <div><Label htmlFor="opening-balance">{accountForm.data.tipo === 'tarjeta' ? 'Saldo utilizado inicial' : 'Saldo inicial'}</Label><Input id="opening-balance" type="number" min="0" step="0.01" value={accountForm.data.saldo_inicial} onChange={(event) => accountForm.setData('saldo_inicial', event.target.value)} /><InputError message={accountForm.errors.saldo_inicial} /></div>
+                                    {accountForm.data.tipo === 'tarjeta' && (
+                                        <>
+                                            <div><Label htmlFor="credit-limit">Límite de crédito</Label><Input id="credit-limit" type="number" min="0.01" step="0.01" value={accountForm.data.limite_credito} onChange={(event) => accountForm.setData('limite_credito', event.target.value)} /><InputError message={accountForm.errors.limite_credito} /></div>
+                                            <div className="grid gap-4 sm:grid-cols-2">
+                                                <div><Label htmlFor="closing-date">Fecha de cierre</Label><Input id="closing-date" type="date" value={accountForm.data.fecha_cierre} onChange={(event) => accountForm.setData('fecha_cierre', event.target.value)} /><InputError message={accountForm.errors.fecha_cierre} /></div>
+                                                <div><Label htmlFor="payment-date">Fecha de pago</Label><Input id="payment-date" type="date" value={accountForm.data.fecha_pago} onChange={(event) => accountForm.setData('fecha_pago', event.target.value)} /><InputError message={accountForm.errors.fecha_pago} /></div>
+                                            </div>
+                                        </>
+                                    )}
                                     <Button type="submit" disabled={accountForm.processing}><Plus className="size-4" />Crear cuenta</Button>
                                 </form>
                             </CardContent>

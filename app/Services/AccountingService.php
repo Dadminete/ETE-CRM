@@ -143,6 +143,8 @@ class AccountingService
             return null;
         }
 
+        $isCreditCard = $financialAccount->tipo === 'tarjeta';
+
         return $this->postEntry(
             $user,
             now()->toDateString(),
@@ -152,13 +154,15 @@ class AccountingService
             [
                 [
                     'cuenta_id' => $financialAccount->cuenta_contable_id,
-                    'descripcion' => 'Saldo inicial',
-                    'debe' => $financialAccount->saldo_inicial,
+                    'descripcion' => $isCreditCard ? 'Saldo utilizado inicial' : 'Saldo inicial',
+                    'debe' => $isCreditCard ? 0 : $financialAccount->saldo_inicial,
+                    'haber' => $isCreditCard ? $financialAccount->saldo_inicial : 0,
                 ],
                 [
                     'cuenta_id' => $this->accountByCode('3101')->id,
-                    'descripcion' => 'Capital inicial',
-                    'haber' => $financialAccount->saldo_inicial,
+                    'descripcion' => $isCreditCard ? 'Saldo inicial de tarjeta' : 'Capital inicial',
+                    'debe' => $isCreditCard ? $financialAccount->saldo_inicial : 0,
+                    'haber' => $isCreditCard ? 0 : $financialAccount->saldo_inicial,
                 ],
             ],
         );
@@ -336,7 +340,12 @@ class AccountingService
             throw new InvalidArgumentException('No se pueden traspasar fondos entre monedas diferentes.');
         }
 
+        if ($source->tipo === 'tarjeta' || ($destination->tipo === 'tarjeta' && $source->tipo === 'tarjeta')) {
+            throw new InvalidArgumentException('Una tarjeta de crédito solo puede recibir pagos desde una cuenta bancaria.');
+        }
+
         $sourceId = (string) Str::uuid();
+        $destinationIsCreditCard = $destination->tipo === 'tarjeta';
         $entry = $this->postEntry(
             $user,
             $date,
@@ -346,12 +355,13 @@ class AccountingService
             [
                 [
                     'cuenta_id' => $destination->cuenta_contable_id,
-                    'descripcion' => 'Entrada del traspaso',
-                    'debe' => $amount,
+                    'descripcion' => $destinationIsCreditCard ? 'Pago a tarjeta de crédito' : 'Entrada del traspaso',
+                    'debe' => $destinationIsCreditCard ? $amount : $amount,
+                    'haber' => $destinationIsCreditCard ? 0 : 0,
                 ],
                 [
                     'cuenta_id' => $source->cuenta_contable_id,
-                    'descripcion' => 'Salida del traspaso',
+                    'descripcion' => $destinationIsCreditCard ? 'Pago desde cuenta financiera' : 'Salida del traspaso',
                     'haber' => $amount,
                 ],
             ],
@@ -359,7 +369,7 @@ class AccountingService
 
         FinancialTransaction::query()->create([
             'numero' => $this->nextNumber('TF'),
-            'tipo' => 'traspaso',
+            'tipo' => $destinationIsCreditCard ? 'pago_tarjeta' : 'traspaso',
             'fecha' => $date,
             'monto' => $amount,
             'moneda' => $source->moneda,

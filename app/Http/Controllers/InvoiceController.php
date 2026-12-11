@@ -26,7 +26,11 @@ class InvoiceController extends Controller
 
         return Inertia::render('billing/invoices', [
             'clients' => Client::query()->where('estado', 'activo')->orderBy('nombre')->get(['id', 'codigo_cliente', 'nombre', 'apellidos']),
-            'financialAccounts' => FinancialAccount::query()->where('activa', true)->orderBy('nombre')->get(['id', 'nombre', 'tipo', 'moneda']),
+            'financialAccounts' => FinancialAccount::query()
+                ->where('activa', true)
+                ->whereIn('tipo', ['caja', 'ahorro', 'digital'])
+                ->orderBy('nombre')
+                ->get(['id', 'nombre', 'tipo', 'moneda']),
             'invoices' => ClientInvoice::query()
                 ->with('client:id,codigo_cliente,nombre,apellidos')
                 ->orderByDesc('fecha_factura')
@@ -159,7 +163,11 @@ class InvoiceController extends Controller
             ->whereKey($validated['factura_id'])
             ->firstOrFail();
         $receivable = $invoice->receivables()->where('monto_pendiente', '>', 0)->lockForUpdate()->first();
-        $financialAccount = FinancialAccount::query()->whereKey($validated['cuenta_financiera_id'])->where('activa', true)->first();
+        $financialAccount = FinancialAccount::query()
+            ->whereKey($validated['cuenta_financiera_id'])
+            ->where('activa', true)
+            ->whereIn('tipo', ['caja', 'ahorro', 'digital'])
+            ->first();
         $discount = round((float) ($validated['descuento'] ?? 0), 2);
         $amount = round((float) $validated['monto'], 2);
 

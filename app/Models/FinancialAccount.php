@@ -6,7 +6,12 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property Carbon|null $fecha_cierre
+ * @property Carbon|null $fecha_pago
+ */
 class FinancialAccount extends Model
 {
     use HasUuids;
@@ -18,8 +23,12 @@ class FinancialAccount extends Model
         'tipo',
         'moneda',
         'banco',
+        'institucion_bancaria_id',
         'numero_cuenta',
         'saldo_inicial',
+        'limite_credito',
+        'fecha_cierre',
+        'fecha_pago',
         'cuenta_contable_id',
         'activa',
     ];
@@ -28,6 +37,9 @@ class FinancialAccount extends Model
     {
         return [
             'saldo_inicial' => 'decimal:2',
+            'limite_credito' => 'decimal:2',
+            'fecha_cierre' => 'date',
+            'fecha_pago' => 'date',
             'activa' => 'boolean',
         ];
     }
@@ -36,6 +48,12 @@ class FinancialAccount extends Model
     public function accountingAccount(): BelongsTo
     {
         return $this->belongsTo(AccountingAccount::class, 'cuenta_contable_id');
+    }
+
+    /** @return BelongsTo<BankInstitution, $this> */
+    public function institution(): BelongsTo
+    {
+        return $this->belongsTo(BankInstitution::class, 'institucion_bancaria_id');
     }
 
     /** @return HasMany<FinancialTransaction, $this> */

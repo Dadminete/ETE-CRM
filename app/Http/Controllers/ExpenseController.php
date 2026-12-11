@@ -70,6 +70,20 @@ class ExpenseController extends Controller
             throw ValidationException::withMessages(['cuenta_gasto_id' => 'La cuenta financiera o contable no está activa.']);
         }
 
+        if ($financialAccount->tipo === 'tarjeta') {
+            $used = DB::table('movimientos_contables')
+                ->where('cuenta_id', $financialAccount->cuenta_contable_id)
+                ->selectRaw('COALESCE(SUM(haber), 0) - COALESCE(SUM(debe), 0) as utilizado')
+                ->value('utilizado');
+            $available = (float) $financialAccount->limite_credito - (float) $used;
+
+            if ((float) $validated['monto'] > $available + 0.009) {
+                throw ValidationException::withMessages([
+                    'monto' => 'El gasto excede el crédito disponible de la tarjeta.',
+                ]);
+            }
+        }
+
         DB::transaction(function () use ($user, $validated, $financialAccount, $expenseAccount, $accounting): void {
             $expense = Expense::query()->create([
                 'numero_gasto' => 'GAS-'.Str::upper(Str::random(10)),

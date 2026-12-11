@@ -32,6 +32,13 @@ export type Auth = {
 export type BankAccountNavItem = {
     id: string;
     nombre: string;
+    tipo: 'caja' | 'ahorro' | 'digital' | 'tarjeta';
+};
+
+export type BankGroupNavItem = {
+    id: string;
+    nombre: string;
+    accounts: BankAccountNavItem[];
 };
 
 /* @chisel-passkeys */

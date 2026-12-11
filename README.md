@@ -110,9 +110,15 @@ no desde valores editables manualmente.
   costo de ventas.
 - Los gastos afectan la cuenta financiera y la cuenta de resultado seleccionada.
 - Los traspasos mueven fondos entre cuentas sin afectar ingresos ni gastos.
+- Cada institución bancaria puede agrupar cuentas de ahorro, digitales y
+  tarjetas de crédito.
+- Las tarjetas mantienen límite, crédito utilizado y disponible. Sus gastos
+  aumentan el pasivo de crédito y no se contabilizan como efectivo disponible.
 
 La migración `2026_12_11_000001_create_accounting_foundation.php` crea el
 catálogo inicial, las tablas contables y los registros de papelería y gastos.
+La migración `2026_12_11_000002_add_bank_institutions_and_credit_cards.php`
+agrupa las cuentas existentes por banco y añade tarjetas de crédito.
 Debe aplicarse explícitamente con respaldo previo:
 
 ```powershell

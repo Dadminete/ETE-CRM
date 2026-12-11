@@ -24,7 +24,11 @@ class StationeryController extends Controller
 
         return Inertia::render('stationery/index', [
             'products' => StationeryProduct::query()->orderBy('nombre')->get(),
-            'financialAccounts' => FinancialAccount::query()->where('activa', true)->orderBy('nombre')->get(['id', 'nombre', 'tipo', 'moneda']),
+            'financialAccounts' => FinancialAccount::query()
+                ->where('activa', true)
+                ->whereIn('tipo', ['caja', 'ahorro', 'digital'])
+                ->orderBy('nombre')
+                ->get(['id', 'nombre', 'tipo', 'moneda']),
             'sales' => StationerySale::query()
                 ->with('financialAccount:id,nombre')
                 ->orderByDesc('fecha_venta')
@@ -86,7 +90,11 @@ class StationeryController extends Controller
             'items.*.cantidad' => ['required', 'numeric', 'gt:0'],
         ]);
 
-        $financialAccount = FinancialAccount::query()->whereKey($validated['cuenta_financiera_id'])->where('activa', true)->first();
+        $financialAccount = FinancialAccount::query()
+            ->whereKey($validated['cuenta_financiera_id'])
+            ->where('activa', true)
+            ->whereIn('tipo', ['caja', 'ahorro', 'digital'])
+            ->first();
 
         if (! $financialAccount instanceof FinancialAccount) {
             throw ValidationException::withMessages(['cuenta_financiera_id' => 'La cuenta financiera no está activa.']);

@@ -2,8 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\BankInstitution;
 use App\Models\Client;
-use App\Models\FinancialAccount;
 use App\Models\User;
 use App\Services\SupabasePrivateStorage;
 use Illuminate\Http\Request;
@@ -88,15 +88,24 @@ class HandleInertiaRequests extends Middleware
                 'canViewExpenses' => $user?->hasPermissionTo('expenses.view') ?? false,
                 'inactiveClientsCount' => $inactiveClientsCount,
             ],
-            'bankAccounts' => $canViewAccounting
-                ? FinancialAccount::query()
-                    ->where('tipo', 'banco')
+            'bankGroups' => $canViewAccounting
+                ? BankInstitution::query()
                     ->where('activa', true)
+                    ->whereHas('accounts', fn ($query) => $query->where('activa', true))
+                    ->with(['accounts' => fn ($query) => $query
+                        ->where('activa', true)
+                        ->orderBy('tipo')
+                        ->orderBy('nombre')])
                     ->orderBy('nombre')
                     ->get(['id', 'nombre'])
-                    ->map(fn (FinancialAccount $account): array => [
-                        'id' => $account->id,
-                        'nombre' => $account->nombre,
+                    ->map(fn (BankInstitution $institution): array => [
+                        'id' => $institution->id,
+                        'nombre' => $institution->nombre,
+                        'accounts' => $institution->accounts->map(fn ($account): array => [
+                            'id' => $account->id,
+                            'nombre' => $account->nombre,
+                            'tipo' => $account->tipo,
+                        ])->all(),
                     ])
                     ->all()
                 : [],

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AccountingAccount;
+use App\Models\BankInstitution;
 use App\Models\Client;
 use App\Models\ClientInvoice;
 use App\Models\FinancialAccount;
@@ -138,9 +139,9 @@ class AccountingIntegrationTest extends TestCase
 
         $this->actingAs($administrator)->post(route('accounting.financial-accounts.store'), [
             'nombre' => 'Banco apertura',
-            'tipo' => 'banco',
+            'tipo' => 'ahorro',
             'moneda' => 'DOP',
-            'banco' => 'Banco Nacional',
+            'institucion_bancaria' => 'Banco Nacional',
             'numero_cuenta' => '123456',
             'saldo_inicial' => '1000',
         ])->assertRedirect(route('accounting.index'));
@@ -165,9 +166,9 @@ class AccountingIntegrationTest extends TestCase
 
         $this->actingAs($administrator)->post(route('accounting.financial-accounts.store'), [
             'nombre' => 'Banco con movimientos',
-            'tipo' => 'banco',
+            'tipo' => 'ahorro',
             'moneda' => 'DOP',
-            'banco' => 'Banco Nacional',
+            'institucion_bancaria' => 'Banco Nacional',
             'numero_cuenta' => '999',
             'saldo_inicial' => '100',
         ])->assertRedirect(route('accounting.index'));
@@ -201,15 +202,15 @@ class AccountingIntegrationTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('accounting/index')
-                ->has('bankAccounts', 2)
-                ->where('bankAccounts.0.nombre', 'Alpha Banco')
-                ->where('bankAccounts.1.nombre', 'Zeta Banco'));
+                ->has('bankGroups', 2)
+                ->where('bankGroups.0.nombre', 'Banco A')
+                ->where('bankGroups.1.nombre', 'Banco Z'));
     }
 
     public function test_expense_reduces_the_selected_account_and_posts_to_the_expense_account(): void
     {
         $administrator = $this->createUserWithRole('administrator');
-        $bank = $this->createFinancialAccount('Banco operativo', 'banco', 'Banco Nacional');
+        $bank = $this->createFinancialAccount('Banco operativo', 'ahorro', 'Banco Nacional');
 
         $this->actingAs($administrator)->post(route('expenses.store'), [
             'fecha_gasto' => '2026-12-11',
@@ -252,6 +253,47 @@ class AccountingIntegrationTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_credit_card_expense_increases_credit_used_without_increasing_cash_or_income(): void
+    {
+        $administrator = $this->createUserWithRole('administrator');
+
+        $this->actingAs($administrator)->post(route('accounting.financial-accounts.store'), [
+            'nombre' => 'Visa Empresarial',
+            'tipo' => 'tarjeta',
+            'moneda' => 'DOP',
+            'institucion_bancaria' => 'Banco Nacional',
+            'numero_cuenta' => '**** 1234',
+            'saldo_inicial' => '0',
+            'limite_credito' => '1000',
+            'fecha_cierre' => '2026-12-20',
+            'fecha_pago' => '2026-12-30',
+        ])->assertRedirect(route('accounting.index'));
+
+        $card = FinancialAccount::query()->where('nombre', 'Visa Empresarial')->firstOrFail();
+
+        $this->actingAs($administrator)->post(route('expenses.store'), [
+            'fecha_gasto' => '2026-12-11',
+            'cuenta_financiera_id' => $card->id,
+            'cuenta_gasto_id' => AccountingAccount::query()->where('codigo', '5201')->firstOrFail()->id,
+            'categoria' => 'Combustible',
+            'concepto' => 'Combustible empresarial',
+            'monto' => '250.00',
+        ])->assertRedirect(route('expenses.index'));
+
+        $this->assertEquals(250, $this->financialBalance($card));
+        $this->assertEquals(-250, $this->accountBalance($card->cuenta_contable_id, 'id'));
+        $this->assertEquals(750, (float) $card->limite_credito - $this->financialBalance($card));
+        $this->assertDatabaseHas('transacciones_financieras', [
+            'tipo' => 'gasto',
+            'cuenta_financiera_id' => $card->id,
+            'monto' => 250,
+        ]);
+
+        $expense = DB::table('gastos')->where('concepto', 'Combustible empresarial')->first();
+        $this->assertNotNull($expense);
+        $this->assertEntryBalanced($expense->asiento_contable_id);
+    }
+
     private function createUserWithRole(string $slug): User
     {
         $this->seed(RolePermissionSeeder::class);
@@ -273,13 +315,21 @@ class AccountingIntegrationTest extends TestCase
 
     private function createFinancialAccount(string $name, string $type, ?string $bank = null): FinancialAccount
     {
-        $parentCode = $type === 'banco' ? '1102' : '1101';
+        $type = $type === 'banco' ? 'ahorro' : $type;
+        $institution = $bank !== null
+            ? BankInstitution::query()->firstOrCreate(['nombre' => $bank], ['activa' => true])
+            : null;
+        $parentCode = match ($type) {
+            'tarjeta' => '2102',
+            'caja' => '1101',
+            default => '1102',
+        };
         $parent = AccountingAccount::query()->where('codigo', $parentCode)->firstOrFail();
         $account = AccountingAccount::query()->create([
             'codigo' => $parentCode.'-TEST-'.fake()->unique()->numerify('###'),
             'nombre' => $name,
-            'tipo' => 'activo',
-            'naturaleza' => 'debito',
+            'tipo' => $type === 'tarjeta' ? 'pasivo' : 'activo',
+            'naturaleza' => $type === 'tarjeta' ? 'credito' : 'debito',
             'cuenta_padre_id' => $parent->id,
             'activa' => true,
         ]);
@@ -289,6 +339,7 @@ class AccountingIntegrationTest extends TestCase
             'tipo' => $type,
             'moneda' => 'DOP',
             'banco' => $bank,
+            'institucion_bancaria_id' => $institution?->id,
             'saldo_inicial' => 0,
             'cuenta_contable_id' => $account->id,
             'activa' => true,
@@ -308,7 +359,9 @@ class AccountingIntegrationTest extends TestCase
 
     private function financialBalance(FinancialAccount $account): float
     {
-        return $this->accountBalance($account->cuenta_contable_id, 'id');
+        $balance = $this->accountBalance($account->cuenta_contable_id, 'id');
+
+        return $account->tipo === 'tarjeta' ? -$balance : $balance;
     }
 
     private function accountBalance(string $account, string $column = 'codigo'): float

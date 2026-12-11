@@ -17,8 +17,21 @@ import {
     SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/hooks/use-current-url';
-import { cn } from '@/lib/utils';
+import { cn, toUrl } from '@/lib/utils';
 import type { SidebarNavItem } from '@/types';
+
+function hasActiveDestination(
+    item: SidebarNavItem,
+    isCurrentOrParentUrl: (href: string) => boolean,
+): boolean {
+    if (item.href && isCurrentOrParentUrl(toUrl(item.href))) {
+        return true;
+    }
+
+    return item.children?.some((child) =>
+        hasActiveDestination(child, isCurrentOrParentUrl),
+    ) ?? false;
+}
 
 export function NavMain({
     items,
@@ -31,8 +44,8 @@ export function NavMain({
 }) {
     const { isCurrentOrParentUrl, isCurrentUrl } = useCurrentUrl();
     const activeMenu = items.find((item) =>
-        item.children?.some(
-            (child) => child.href && isCurrentOrParentUrl(child.href),
+        item.children?.some((child) =>
+            hasActiveDestination(child, isCurrentOrParentUrl),
         ),
     );
     const [openMenu, setOpenMenu] = useState<string | null>(
@@ -143,8 +156,67 @@ export function NavMain({
                                                 <SidebarMenuSubItem
                                                     key={child.title}
                                                 >
-                                                    {child.href &&
-                                                    !child.disabled ? (
+                                                    {child.children?.length ? (
+                                                        <Collapsible
+                                                            asChild
+                                                            defaultOpen={
+                                                                hasActiveDestination(
+                                                                    child,
+                                                                    isCurrentOrParentUrl,
+                                                                )
+                                                            }
+                                                        >
+                                                            <div>
+                                                                <CollapsibleTrigger asChild>
+                                                                    <SidebarMenuSubButton
+                                                                        size="sm"
+                                                                        className="h-8 w-full rounded-lg px-3 text-[12px]"
+                                                                    >
+                                                                        <span className="min-w-0 flex-1 truncate">
+                                                                            {child.title}
+                                                                        </span>
+                                                                        <ChevronDown className="ml-auto size-3 transition-transform group-data-[state=open]/menu-item:rotate-180" />
+                                                                    </SidebarMenuSubButton>
+                                                                </CollapsibleTrigger>
+                                                                <CollapsibleContent>
+                                                                    <div className="ml-3 border-l pl-2">
+                                                                        {child.children.map(
+                                                                            (nestedChild) =>
+                                                                                nestedChild.href &&
+                                                                                !nestedChild.disabled ? (
+                                                                                    <SidebarMenuSubButton
+                                                                                        key={
+                                                                                            nestedChild.title
+                                                                                        }
+                                                                                        asChild
+                                                                                        size="sm"
+                                                                                        className="h-8 w-full rounded-lg px-3 text-[11px]"
+                                                                                        isActive={
+                                                                                            nestedChild.isActive ??
+                                                                                            isCurrentUrl(
+                                                                                                nestedChild.href,
+                                                                                            )
+                                                                                        }
+                                                                                    >
+                                                                                        <Link
+                                                                                            href={
+                                                                                                nestedChild.href
+                                                                                            }
+                                                                                            prefetch
+                                                                                        >
+                                                                                            {
+                                                                                                nestedChild.title
+                                                                                            }
+                                                                                        </Link>
+                                                                                    </SidebarMenuSubButton>
+                                                                                ) : null,
+                                                                        )}
+                                                                    </div>
+                                                                </CollapsibleContent>
+                                                            </div>
+                                                        </Collapsible>
+                                                    ) : child.href &&
+                                                      !child.disabled ? (
                                                         <SidebarMenuSubButton
                                                             asChild
                                                             size="sm"

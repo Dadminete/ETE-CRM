@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountingAccount;
+use App\Models\BankInstitution;
 use App\Models\FinancialAccount;
 use App\Models\FinancialTransaction;
 use App\Models\JournalEntry;
@@ -25,11 +26,23 @@ class AccountingController extends Controller
 
         $selectedAccount = null;
         $selectedAccountId = $request->query('account');
+        $selectedBank = null;
+        $selectedBankId = $request->query('bank');
 
         if (is_string($selectedAccountId) && $selectedAccountId !== '') {
             $selectedAccount = FinancialAccount::query()
                 ->with('accountingAccount:id,codigo,nombre')
                 ->whereKey($selectedAccountId)
+                ->firstOrFail();
+        }
+
+        if (is_string($selectedBankId) && $selectedBankId !== '') {
+            $selectedBank = BankInstitution::query()
+                ->with(['accounts' => fn ($query) => $query
+                    ->where('activa', true)
+                    ->orderBy('tipo')
+                    ->orderBy('nombre')])
+                ->whereKey($selectedBankId)
                 ->firstOrFail();
         }
 
@@ -44,9 +57,16 @@ class AccountingController extends Controller
                 'tipo' => $account->tipo,
                 'moneda' => $account->moneda,
                 'banco' => $account->banco,
+                'institucion_bancaria_id' => $account->institucion_bancaria_id,
                 'numero_cuenta' => $account->numero_cuenta,
                 'saldo_inicial' => $account->saldo_inicial,
+                'limite_credito' => $account->limite_credito,
+                'fecha_cierre' => $account->fecha_cierre?->toDateString(),
+                'fecha_pago' => $account->fecha_pago?->toDateString(),
                 'saldo_actual' => $this->balance($account),
+                'credito_disponible' => $account->tipo === 'tarjeta'
+                    ? max(0, (float) $account->limite_credito - (float) $this->balance($account))
+                    : null,
                 'activa' => $account->activa,
                 'cuenta_contable' => $account->accountingAccount?->codigo.' · '.$account->accountingAccount?->nombre,
                 'has_transactions' => $this->hasTransactions($account),
@@ -63,10 +83,23 @@ class AccountingController extends Controller
                 'lines',
                 fn ($query) => $query->where('cuenta_id', $selectedAccount->cuenta_contable_id),
             );
+        } elseif ($selectedBank instanceof BankInstitution) {
+            $entriesQuery->whereHas(
+                'lines',
+                fn ($query) => $query->whereIn(
+                    'cuenta_id',
+                    $selectedBank->accounts->pluck('cuenta_contable_id'),
+                ),
+            );
         }
 
         return Inertia::render('accounting/index', [
             'financialAccounts' => $financialAccounts,
+            'bankInstitutions' => BankInstitution::query()
+                ->where('activa', true)
+                ->orderBy('nombre')
+                ->pluck('nombre')
+                ->all(),
             'selectedAccount' => $selectedAccount instanceof FinancialAccount
                 ? [
                     'id' => $selectedAccount->id,
@@ -74,9 +107,34 @@ class AccountingController extends Controller
                     'tipo' => $selectedAccount->tipo,
                     'moneda' => $selectedAccount->moneda,
                     'banco' => $selectedAccount->banco,
+                    'institucion_bancaria_id' => $selectedAccount->institucion_bancaria_id,
                     'numero_cuenta' => $selectedAccount->numero_cuenta,
+                    'limite_credito' => $selectedAccount->limite_credito,
+                    'fecha_cierre' => $selectedAccount->fecha_cierre?->toDateString(),
+                    'fecha_pago' => $selectedAccount->fecha_pago?->toDateString(),
                     'saldo_actual' => $this->balance($selectedAccount),
+                    'credito_disponible' => $selectedAccount->tipo === 'tarjeta'
+                        ? max(0, (float) $selectedAccount->limite_credito - (float) $this->balance($selectedAccount))
+                        : null,
                     'cuenta_contable' => $selectedAccount->accountingAccount?->codigo.' · '.$selectedAccount->accountingAccount?->nombre,
+                ]
+                : null,
+            'selectedBank' => $selectedBank instanceof BankInstitution
+                ? [
+                    'id' => $selectedBank->id,
+                    'nombre' => $selectedBank->nombre,
+                    'accounts' => $selectedBank->accounts->map(fn (FinancialAccount $account): array => [
+                        'id' => $account->id,
+                        'nombre' => $account->nombre,
+                        'tipo' => $account->tipo,
+                        'numero_cuenta' => $account->numero_cuenta,
+                        'saldo_actual' => $this->balance($account),
+                        'limite_credito' => $account->limite_credito,
+                        'credito_disponible' => $account->tipo === 'tarjeta'
+                            ? max(0, (float) $account->limite_credito - (float) $this->balance($account))
+                            : null,
+                        'moneda' => $account->moneda,
+                    ])->all(),
                 ]
                 : null,
             'accounts' => AccountingAccount::query()
@@ -100,7 +158,12 @@ class AccountingController extends Controller
                 ]),
             'metrics' => [
                 'cash' => $financialAccounts->where('tipo', 'caja')->sum('saldo_actual'),
-                'banks' => $financialAccounts->where('tipo', 'banco')->sum('saldo_actual'),
+                'banks' => $financialAccounts
+                    ->whereIn('tipo', ['ahorro', 'digital'])
+                    ->sum('saldo_actual'),
+                'creditUsed' => $financialAccounts
+                    ->where('tipo', 'tarjeta')
+                    ->sum('saldo_actual'),
                 'income' => FinancialTransaction::query()
                     ->where('tipo', 'ingreso')
                     ->whereBetween('fecha', [$monthStart, $monthEnd])
@@ -123,15 +186,48 @@ class AccountingController extends Controller
 
         $validated = $request->validate([
             'nombre' => ['required', 'string', 'max:150'],
-            'tipo' => ['required', Rule::in(['caja', 'banco'])],
+            'tipo' => ['required', Rule::in(['caja', 'ahorro', 'digital', 'tarjeta'])],
             'moneda' => ['required', 'string', 'size:3'],
-            'banco' => ['nullable', 'string', 'max:150', Rule::requiredIf(fn (): bool => $request->input('tipo') === 'banco')],
+            'institucion_bancaria' => [
+                'nullable',
+                'string',
+                'max:150',
+                Rule::requiredIf(fn (): bool => in_array($request->input('tipo'), ['ahorro', 'digital', 'tarjeta'], true)),
+            ],
             'numero_cuenta' => ['nullable', 'string', 'max:50'],
             'saldo_inicial' => ['required', 'numeric', 'min:0'],
+            'limite_credito' => [
+                'nullable',
+                'numeric',
+                'gt:0',
+                Rule::requiredIf(fn (): bool => $request->input('tipo') === 'tarjeta'),
+            ],
+            'fecha_cierre' => ['nullable', 'date', Rule::requiredIf(fn (): bool => $request->input('tipo') === 'tarjeta')],
+            'fecha_pago' => ['nullable', 'date', Rule::requiredIf(fn (): bool => $request->input('tipo') === 'tarjeta')],
         ]);
 
+        if ($validated['tipo'] === 'tarjeta'
+            && (float) $validated['saldo_inicial'] > (float) $validated['limite_credito']) {
+            throw ValidationException::withMessages([
+                'saldo_inicial' => 'El saldo utilizado inicial no puede superar el límite de crédito.',
+            ]);
+        }
+
         DB::transaction(function () use ($user, $validated, $accounting): void {
-            $parentCode = $validated['tipo'] === 'banco' ? '1102' : '1101';
+            $institution = null;
+            if (($validated['institucion_bancaria'] ?? null) !== null) {
+                $institution = BankInstitution::query()->firstOrCreate([
+                    'nombre' => trim($validated['institucion_bancaria']),
+                ], [
+                    'activa' => true,
+                ]);
+            }
+
+            $parentCode = match ($validated['tipo']) {
+                'tarjeta' => '2102',
+                'caja' => '1101',
+                default => '1102',
+            };
             $parent = AccountingAccount::query()->where('codigo', $parentCode)->firstOrFail();
             $suffix = AccountingAccount::query()
                 ->where('cuenta_padre_id', $parent->id)
@@ -139,8 +235,8 @@ class AccountingController extends Controller
             $account = AccountingAccount::query()->create([
                 'codigo' => $parentCode.'-'.str_pad((string) $suffix, 3, '0', STR_PAD_LEFT),
                 'nombre' => $validated['nombre'],
-                'tipo' => 'activo',
-                'naturaleza' => 'debito',
+                'tipo' => $validated['tipo'] === 'tarjeta' ? 'pasivo' : 'activo',
+                'naturaleza' => $validated['tipo'] === 'tarjeta' ? 'credito' : 'debito',
                 'cuenta_padre_id' => $parent->id,
                 'activa' => true,
             ]);
@@ -148,6 +244,11 @@ class AccountingController extends Controller
             $financialAccount = FinancialAccount::query()->create([
                 ...$validated,
                 'saldo_inicial' => round((float) $validated['saldo_inicial'], 2),
+                'limite_credito' => isset($validated['limite_credito'])
+                    ? round((float) $validated['limite_credito'], 2)
+                    : null,
+                'institucion_bancaria_id' => $institution?->id,
+                'banco' => $institution?->nombre,
                 'cuenta_contable_id' => $account->id,
                 'activa' => true,
             ]);
@@ -260,6 +361,11 @@ class AccountingController extends Controller
             ->selectRaw('COALESCE(SUM(debe), 0) - COALESCE(SUM(haber), 0) as saldo')
             ->first();
 
-        return (string) round((float) ($movement->saldo ?? 0), 2);
+        $balance = (float) ($movement->saldo ?? 0);
+
+        return (string) round(
+            $account->tipo === 'tarjeta' ? -$balance : $balance,
+            2,
+        );
     }
 }

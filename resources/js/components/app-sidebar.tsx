@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { toUrl } from '@/lib/utils';
-import type { Auth, BankAccountNavItem, SidebarNavItem } from '@/types';
+import type { Auth, BankGroupNavItem, SidebarNavItem } from '@/types';
 
 const sidebarNavItems: SidebarNavItem[] = [
     {
@@ -169,9 +169,9 @@ function hasAvailableDestination(item: SidebarNavItem): boolean {
 }
 
 export function AppSidebar() {
-    const { auth, bankAccounts } = usePage<{
+    const { auth, bankGroups } = usePage<{
         auth: Auth;
-        bankAccounts: BankAccountNavItem[];
+        bankGroups: BankGroupNavItem[];
     }>().props;
     const [favoriteHrefs, setFavoriteHrefs] = useState<string[]>([]);
     const [loadedFavoritesKey, setLoadedFavoritesKey] = useState<string | null>(
@@ -238,10 +238,15 @@ export function AppSidebar() {
                               ...item,
                               children: [
                                   ...item.children!,
-                                  ...bankAccounts.map((account) => ({
-                                      title: account.nombre,
-                                      href: `/accounting?account=${account.id}`,
+                                  ...bankGroups.map((bank) => ({
+                                      title: bank.nombre,
+                                      href: `/accounting?bank=${bank.id}`,
                                       disabled: false,
+                                      children: bank.accounts.map((account) => ({
+                                          title: `${account.nombre} · ${account.tipo === 'tarjeta' ? 'Tarjeta' : account.tipo}`,
+                                          href: `/accounting?account=${account.id}`,
+                                          disabled: false,
+                                      })),
                                   })),
                               ],
                           }
@@ -289,7 +294,7 @@ export function AppSidebar() {
             auth.canViewClients,
             auth.canViewDashboard,
             auth.canViewAccounting,
-            bankAccounts,
+            bankGroups,
             auth.canViewInvoices,
             auth.canViewStationery,
             auth.canViewServices,
