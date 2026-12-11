@@ -94,6 +94,7 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
     });
     const editForm = useForm({
         nombre: '',
+        tipo: 'caja',
         moneda: 'DOP',
         institucion_bancaria: '',
         numero_cuenta: '',
@@ -110,6 +111,7 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
 
         editForm.setData({
             nombre: selectedAccount.nombre,
+            tipo: selectedAccount.tipo,
             moneda: selectedAccount.moneda,
             institucion_bancaria: selectedAccount.banco ?? '',
             numero_cuenta: selectedAccount.numero_cuenta ?? '',
@@ -223,6 +225,22 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
                                         </div>
                                         <div className="grid gap-4 sm:grid-cols-2">
                                             <div>
+                                                <Label htmlFor="edit-account-type">Tipo</Label>
+                                                <select
+                                                    id="edit-account-type"
+                                                    className="h-9 w-full rounded-md border bg-background px-3"
+                                                    disabled={selectedAccount.has_operational_transactions}
+                                                    value={editForm.data.tipo}
+                                                    onChange={(event) => editForm.setData('tipo', event.target.value)}
+                                                >
+                                                    <option value="caja">Caja</option>
+                                                    <option value="ahorro">Cuenta de ahorro</option>
+                                                    <option value="digital">Cuenta digital</option>
+                                                    <option value="tarjeta">Tarjeta de crédito</option>
+                                                </select>
+                                                <InputError message={editForm.errors.tipo} />
+                                            </div>
+                                            <div>
                                                 <Label htmlFor="edit-account-currency">Moneda</Label>
                                                 <Input id="edit-account-currency" maxLength={3} disabled={selectedAccount.has_operational_transactions} value={editForm.data.moneda} onChange={(event) => editForm.setData('moneda', event.target.value.toUpperCase())} />
                                                 <InputError message={editForm.errors.moneda} />
@@ -233,7 +251,7 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
                                                 <InputError message={editForm.errors.numero_cuenta} />
                                             </div>
                                         </div>
-                                        {selectedAccount.tipo !== 'caja' && (
+                                        {editForm.data.tipo !== 'caja' && (
                                             <div>
                                                 <Label htmlFor="edit-bank-name">Banco</Label>
                                                 <Input id="edit-bank-name" list="edit-bank-institutions" value={editForm.data.institucion_bancaria} onChange={(event) => editForm.setData('institucion_bancaria', event.target.value)} />
@@ -248,7 +266,7 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
                                             <Input id="edit-opening-balance" type="number" min="0" step="0.01" disabled={selectedAccount.has_operational_transactions} value={editForm.data.saldo_inicial} onChange={(event) => editForm.setData('saldo_inicial', event.target.value)} />
                                             <InputError message={editForm.errors.saldo_inicial} />
                                         </div>
-                                        {selectedAccount.tipo === 'tarjeta' && (
+                                        {editForm.data.tipo === 'tarjeta' && (
                                             <>
                                                 <div>
                                                     <Label htmlFor="edit-credit-limit">Límite de crédito</Label>

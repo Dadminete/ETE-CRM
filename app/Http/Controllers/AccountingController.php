@@ -318,12 +318,13 @@ class AccountingController extends Controller
 
         $validated = $request->validate([
             'nombre' => ['required', 'string', 'max:150'],
+            'tipo' => ['required', Rule::in(['caja', 'ahorro', 'digital', 'tarjeta'])],
             'moneda' => ['required', 'string', 'size:3'],
             'institucion_bancaria' => [
                 'nullable',
                 'string',
                 'max:150',
-                Rule::requiredIf(fn (): bool => in_array($financialAccount->tipo, ['ahorro', 'digital', 'tarjeta'], true)),
+                Rule::requiredIf(fn (): bool => in_array($request->input('tipo'), ['ahorro', 'digital', 'tarjeta'], true)),
             ],
             'numero_cuenta' => ['nullable', 'string', 'max:50'],
             'saldo_inicial' => ['required', 'numeric', 'min:0'],
@@ -331,13 +332,19 @@ class AccountingController extends Controller
                 'nullable',
                 'numeric',
                 'gt:0',
-                Rule::requiredIf(fn (): bool => $financialAccount->tipo === 'tarjeta'),
+                Rule::requiredIf(fn (): bool => $request->input('tipo') === 'tarjeta'),
             ],
-            'fecha_cierre' => ['nullable', 'date', Rule::requiredIf(fn (): bool => $financialAccount->tipo === 'tarjeta')],
-            'fecha_pago' => ['nullable', 'date', Rule::requiredIf(fn (): bool => $financialAccount->tipo === 'tarjeta')],
+            'fecha_cierre' => ['nullable', 'date', Rule::requiredIf(fn (): bool => $request->input('tipo') === 'tarjeta')],
+            'fecha_pago' => ['nullable', 'date', Rule::requiredIf(fn (): bool => $request->input('tipo') === 'tarjeta')],
         ]);
 
         $hasOperationalTransactions = $this->hasOperationalTransactions($financialAccount);
+
+        if ($hasOperationalTransactions && $validated['tipo'] !== $financialAccount->tipo) {
+            throw ValidationException::withMessages([
+                'tipo' => 'El tipo no se puede cambiar después de registrar movimientos.',
+            ]);
+        }
 
         if ($hasOperationalTransactions && (float) $validated['saldo_inicial'] !== (float) $financialAccount->saldo_inicial) {
             throw ValidationException::withMessages([
@@ -345,7 +352,7 @@ class AccountingController extends Controller
             ]);
         }
 
-        if ($financialAccount->tipo === 'tarjeta'
+        if ($validated['tipo'] === 'tarjeta'
             && (float) $validated['saldo_inicial'] > (float) $validated['limite_credito']) {
             throw ValidationException::withMessages([
                 'saldo_inicial' => 'El saldo utilizado inicial no puede superar el límite de crédito.',
@@ -364,19 +371,34 @@ class AccountingController extends Controller
 
             $financialAccount->update([
                 'nombre' => $validated['nombre'],
+                'tipo' => $validated['tipo'],
                 'moneda' => $validated['moneda'],
                 'institucion_bancaria_id' => $institution?->id,
                 'banco' => $institution?->nombre,
                 'numero_cuenta' => $validated['numero_cuenta'] ?? null,
                 'saldo_inicial' => round((float) $validated['saldo_inicial'], 2),
-                'limite_credito' => isset($validated['limite_credito'])
+                'limite_credito' => $validated['tipo'] === 'tarjeta' && isset($validated['limite_credito'])
                     ? round((float) $validated['limite_credito'], 2)
                     : null,
-                'fecha_cierre' => $validated['fecha_cierre'] ?? null,
-                'fecha_pago' => $validated['fecha_pago'] ?? null,
+                'fecha_cierre' => $validated['tipo'] === 'tarjeta' ? ($validated['fecha_cierre'] ?? null) : null,
+                'fecha_pago' => $validated['tipo'] === 'tarjeta' ? ($validated['fecha_pago'] ?? null) : null,
             ]);
+
+            $parentCode = match ($validated['tipo']) {
+                'tarjeta' => '2102',
+                'caja' => '1101',
+                default => '1102',
+            };
+            $parent = AccountingAccount::query()->where('codigo', $parentCode)->firstOrFail();
+            $suffix = AccountingAccount::query()
+                ->where('cuenta_padre_id', $parent->id)
+                ->count() + 1;
             $financialAccount->accountingAccount()->update([
                 'nombre' => $validated['nombre'],
+                'tipo' => $validated['tipo'] === 'tarjeta' ? 'pasivo' : 'activo',
+                'naturaleza' => $validated['tipo'] === 'tarjeta' ? 'credito' : 'debito',
+                'cuenta_padre_id' => $parent->id,
+                'codigo' => $parentCode.'-'.str_pad((string) $suffix, 3, '0', STR_PAD_LEFT),
             ]);
             $accounting->syncOpeningBalance($user, $financialAccount);
         });

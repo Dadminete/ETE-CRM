@@ -208,6 +208,7 @@ class AccountingIntegrationTest extends TestCase
         $this->actingAs($administrator)
             ->patch(route('accounting.financial-accounts.update', $account), [
                 'nombre' => 'Cuenta corregida',
+                'tipo' => 'digital',
                 'moneda' => 'USD',
                 'institucion_bancaria' => 'Banco Popular',
                 'numero_cuenta' => '456',
@@ -218,6 +219,7 @@ class AccountingIntegrationTest extends TestCase
         $this->assertDatabaseHas('cuentas_financieras', [
             'id' => $account->id,
             'nombre' => 'Cuenta corregida',
+            'tipo' => 'digital',
             'moneda' => 'USD',
             'numero_cuenta' => '456',
             'saldo_inicial' => 250,
@@ -247,6 +249,7 @@ class AccountingIntegrationTest extends TestCase
         $this->actingAs($administrator)
             ->patch(route('accounting.financial-accounts.update', $account), [
                 'nombre' => 'Cuenta operativa',
+                'tipo' => 'ahorro',
                 'moneda' => 'DOP',
                 'institucion_bancaria' => 'Banco Nacional',
                 'numero_cuenta' => '789',
@@ -363,6 +366,58 @@ class AccountingIntegrationTest extends TestCase
         $expense = DB::table('gastos')->where('concepto', 'Combustible empresarial')->first();
         $this->assertNotNull($expense);
         $this->assertEntryBalanced($expense->asiento_contable_id);
+    }
+
+    public function test_account_type_can_be_changed_only_when_it_has_no_operational_transactions(): void
+    {
+        $administrator = $this->createUserWithRole('administrator');
+        $account = $this->createFinancialAccount('Cuenta por clasificar', 'caja');
+
+        $this->actingAs($administrator)
+            ->patch(route('accounting.financial-accounts.update', $account), [
+                'nombre' => 'Tarjeta por clasificar',
+                'tipo' => 'tarjeta',
+                'moneda' => 'DOP',
+                'institucion_bancaria' => 'Banco Nacional',
+                'numero_cuenta' => '**** 9999',
+                'saldo_inicial' => '0',
+                'limite_credito' => '5000',
+                'fecha_cierre' => '2026-12-20',
+                'fecha_pago' => '2026-12-30',
+            ])
+            ->assertRedirect(route('accounting.index', ['account' => $account->id]));
+
+        $this->assertDatabaseHas('cuentas_financieras', [
+            'id' => $account->id,
+            'nombre' => 'Tarjeta por clasificar',
+            'tipo' => 'tarjeta',
+            'limite_credito' => 5000,
+        ]);
+        $this->assertDatabaseHas('cuentas_contables', [
+            'id' => $account->cuenta_contable_id,
+            'tipo' => 'pasivo',
+            'naturaleza' => 'credito',
+        ]);
+
+        $this->actingAs($administrator)->post(route('expenses.store'), [
+            'fecha_gasto' => '2026-12-11',
+            'cuenta_financiera_id' => $account->id,
+            'cuenta_gasto_id' => AccountingAccount::query()->where('codigo', '5201')->firstOrFail()->id,
+            'categoria' => 'Servicios',
+            'concepto' => 'Primer movimiento',
+            'monto' => '100',
+        ])->assertRedirect(route('expenses.index'));
+
+        $this->actingAs($administrator)
+            ->patch(route('accounting.financial-accounts.update', $account), [
+                'nombre' => 'Tarjeta por clasificar',
+                'tipo' => 'digital',
+                'moneda' => 'DOP',
+                'institucion_bancaria' => 'Banco Nacional',
+                'numero_cuenta' => '**** 9999',
+                'saldo_inicial' => '0',
+            ])
+            ->assertSessionHasErrors('tipo');
     }
 
     private function createUserWithRole(string $slug): User
