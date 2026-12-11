@@ -275,7 +275,7 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
                                             </div>
                                         )}
                                         <div>
-                                            <Label htmlFor="edit-opening-balance">{selectedAccount.tipo === 'tarjeta' ? 'Saldo utilizado inicial' : 'Saldo inicial'}</Label>
+                                            <Label htmlFor="edit-opening-balance">{selectedAccount.tipo === 'tarjeta' ? 'Crédito disponible inicial' : 'Saldo inicial'}</Label>
                                             <Input id="edit-opening-balance" type="number" min="0" step="0.01" disabled={selectedAccount.has_operational_transactions} value={editForm.data.saldo_inicial} onChange={(event) => editForm.setData('saldo_inicial', event.target.value)} />
                                             <InputError message={editForm.errors.saldo_inicial} />
                                         </div>
@@ -413,7 +413,7 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
                                         </div>
                                     )}
                                     <div><Label htmlFor="account-number">Número de cuenta</Label><Input id="account-number" value={accountForm.data.numero_cuenta} onChange={(event) => accountForm.setData('numero_cuenta', event.target.value)} /></div>
-                                    <div><Label htmlFor="opening-balance">{accountForm.data.tipo === 'tarjeta' ? 'Saldo utilizado inicial' : 'Saldo inicial'}</Label><Input id="opening-balance" type="number" min="0" step="0.01" value={accountForm.data.saldo_inicial} onChange={(event) => accountForm.setData('saldo_inicial', event.target.value)} /><InputError message={accountForm.errors.saldo_inicial} /></div>
+                                    <div>                                    <Label htmlFor="opening-balance">{accountForm.data.tipo === 'tarjeta' ? 'Crédito disponible inicial' : 'Saldo inicial'}</Label><Input id="opening-balance" type="number" min="0" step="0.01" value={accountForm.data.saldo_inicial} onChange={(event) => accountForm.setData('saldo_inicial', event.target.value)} /><InputError message={accountForm.errors.saldo_inicial} /></div>
                                     {accountForm.data.tipo === 'tarjeta' && (
                                         <>
                                             <div><Label htmlFor="credit-limit">Límite de crédito</Label><Input id="credit-limit" type="number" min="0.01" step="0.01" value={accountForm.data.limite_credito} onChange={(event) => accountForm.setData('limite_credito', event.target.value)} /><InputError message={accountForm.errors.limite_credito} /></div>

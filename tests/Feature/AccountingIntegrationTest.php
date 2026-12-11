@@ -245,7 +245,7 @@ class AccountingIntegrationTest extends TestCase
                 'moneda' => 'DOP',
                 'institucion_bancaria' => 'Banco Nacional',
                 'numero_cuenta' => '123',
-                'saldo_inicial' => '0',
+                'saldo_inicial' => '750',
             ])
             ->assertRedirect(route('accounting.index', ['account' => $account->id]));
 
@@ -365,7 +365,7 @@ class AccountingIntegrationTest extends TestCase
             'moneda' => 'DOP',
             'institucion_bancaria' => 'Banco Nacional',
             'numero_cuenta' => '**** 1234',
-            'saldo_inicial' => '0',
+            'saldo_inicial' => '750',
             'limite_credito' => '1000',
             'fecha_cierre' => '2026-12-20',
             'fecha_pago' => '2026-12-30',
@@ -382,9 +382,9 @@ class AccountingIntegrationTest extends TestCase
             'monto' => '250.00',
         ])->assertRedirect(route('expenses.index'));
 
-        $this->assertEquals(250, $this->financialBalance($card));
-        $this->assertEquals(-250, $this->accountBalance($card->cuenta_contable_id, 'id'));
-        $this->assertEquals(750, (float) $card->limite_credito - $this->financialBalance($card));
+        $this->assertEquals(500, $this->financialBalance($card));
+        $this->assertEquals(-500, $this->accountBalance($card->cuenta_contable_id, 'id'));
+        $this->assertEquals(500, (float) $card->limite_credito - $this->financialBalance($card));
         $this->assertDatabaseHas('transacciones_financieras', [
             'tipo' => 'gasto',
             'cuenta_financiera_id' => $card->id,
@@ -408,7 +408,7 @@ class AccountingIntegrationTest extends TestCase
                 'moneda' => 'DOP',
                 'institucion_bancaria' => 'Banco Nacional',
                 'numero_cuenta' => '**** 9999',
-                'saldo_inicial' => '0',
+                'saldo_inicial' => '4900',
                 'limite_credito' => '5000',
                 'fecha_cierre' => '2026-12-20',
                 'fecha_pago' => '2026-12-30',

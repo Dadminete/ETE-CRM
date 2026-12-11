@@ -139,11 +139,14 @@ class AccountingService
 
     public function recordOpeningBalance(User $user, FinancialAccount $financialAccount): ?JournalEntry
     {
-        if ((float) $financialAccount->saldo_inicial <= 0) {
+        if ($financialAccount->tipo !== 'tarjeta' && (float) $financialAccount->saldo_inicial <= 0) {
             return null;
         }
 
         $isCreditCard = $financialAccount->tipo === 'tarjeta';
+        $initialUsed = $isCreditCard
+            ? max(0, (float) $financialAccount->limite_credito - (float) $financialAccount->saldo_inicial)
+            : (float) $financialAccount->saldo_inicial;
 
         return $this->postEntry(
             $user,
@@ -154,15 +157,15 @@ class AccountingService
             [
                 [
                     'cuenta_id' => $financialAccount->cuenta_contable_id,
-                    'descripcion' => $isCreditCard ? 'Saldo utilizado inicial' : 'Saldo inicial',
-                    'debe' => $isCreditCard ? 0 : $financialAccount->saldo_inicial,
-                    'haber' => $isCreditCard ? $financialAccount->saldo_inicial : 0,
+                    'descripcion' => $isCreditCard ? 'Crédito utilizado inicial' : 'Saldo inicial',
+                    'debe' => $isCreditCard ? 0 : $initialUsed,
+                    'haber' => $isCreditCard ? $initialUsed : 0,
                 ],
                 [
                     'cuenta_id' => $this->accountByCode('3101')->id,
-                    'descripcion' => $isCreditCard ? 'Saldo inicial de tarjeta' : 'Capital inicial',
-                    'debe' => $isCreditCard ? $financialAccount->saldo_inicial : 0,
-                    'haber' => $isCreditCard ? 0 : $financialAccount->saldo_inicial,
+                    'descripcion' => $isCreditCard ? 'Crédito disponible inicial' : 'Capital inicial',
+                    'debe' => $isCreditCard ? $initialUsed : 0,
+                    'haber' => $isCreditCard ? 0 : $initialUsed,
                 ],
             ],
         );
@@ -176,7 +179,7 @@ class AccountingService
             ->with('lines')
             ->first();
 
-        if ((float) $financialAccount->saldo_inicial <= 0) {
+        if ($financialAccount->tipo !== 'tarjeta' && (float) $financialAccount->saldo_inicial <= 0) {
             $entry?->delete();
 
             return null;
@@ -187,6 +190,9 @@ class AccountingService
         }
 
         $isCreditCard = $financialAccount->tipo === 'tarjeta';
+        $initialUsed = $isCreditCard
+            ? max(0, (float) $financialAccount->limite_credito - (float) $financialAccount->saldo_inicial)
+            : (float) $financialAccount->saldo_inicial;
         $capitalAccountId = $this->accountByCode('3101')->id;
         $entry->update([
             'fecha' => now()->toDateString(),
@@ -195,16 +201,16 @@ class AccountingService
         $entry->lines()
             ->where('cuenta_id', $financialAccount->cuenta_contable_id)
             ->update([
-                'descripcion' => $isCreditCard ? 'Saldo utilizado inicial' : 'Saldo inicial',
-                'debe' => $isCreditCard ? 0 : $financialAccount->saldo_inicial,
-                'haber' => $isCreditCard ? $financialAccount->saldo_inicial : 0,
+                'descripcion' => $isCreditCard ? 'Crédito utilizado inicial' : 'Saldo inicial',
+                'debe' => $isCreditCard ? 0 : $initialUsed,
+                'haber' => $isCreditCard ? $initialUsed : 0,
             ]);
         $entry->lines()
             ->where('cuenta_id', $capitalAccountId)
             ->update([
-                'descripcion' => $isCreditCard ? 'Saldo inicial de tarjeta' : 'Capital inicial',
-                'debe' => $isCreditCard ? $financialAccount->saldo_inicial : 0,
-                'haber' => $isCreditCard ? 0 : $financialAccount->saldo_inicial,
+                'descripcion' => $isCreditCard ? 'Crédito disponible inicial' : 'Capital inicial',
+                'debe' => $isCreditCard ? $initialUsed : 0,
+                'haber' => $isCreditCard ? 0 : $initialUsed,
             ]);
 
         return $entry;

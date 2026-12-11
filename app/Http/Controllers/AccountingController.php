@@ -213,7 +213,7 @@ class AccountingController extends Controller
         if ($validated['tipo'] === 'tarjeta'
             && (float) $validated['saldo_inicial'] > (float) $validated['limite_credito']) {
             throw ValidationException::withMessages([
-                'saldo_inicial' => 'El saldo utilizado inicial no puede superar el límite de crédito.',
+                'saldo_inicial' => 'El crédito disponible inicial no puede superar el límite de crédito.',
             ]);
         }
 
@@ -355,7 +355,7 @@ class AccountingController extends Controller
         if ($validated['tipo'] === 'tarjeta'
             && (float) $validated['saldo_inicial'] > (float) $validated['limite_credito']) {
             throw ValidationException::withMessages([
-                'saldo_inicial' => 'El saldo utilizado inicial no puede superar el límite de crédito.',
+                'saldo_inicial' => 'El crédito disponible inicial no puede superar el límite de crédito.',
             ]);
         }
 
