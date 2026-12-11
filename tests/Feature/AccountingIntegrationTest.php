@@ -309,6 +309,23 @@ class AccountingIntegrationTest extends TestCase
                 ->where('bankGroups.1.nombre', 'Banco Z'));
     }
 
+    public function test_selected_bank_account_is_shared_for_sidebar_active_state(): void
+    {
+        $administrator = $this->createUserWithRole('administrator');
+        $account = $this->createFinancialAccount('Cuenta activa', 'ahorro', 'Banco Nacional');
+
+        $this->actingAs($administrator)
+            ->get(route('accounting.index', [
+                'account' => $account->id,
+                'section' => 'banks',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('accounting/index')
+                ->where('activeBankId', $account->institucion_bancaria_id)
+                ->where('activeBankAccountId', $account->id));
+    }
+
     public function test_expense_reduces_the_selected_account_and_posts_to_the_expense_account(): void
     {
         $administrator = $this->createUserWithRole('administrator');

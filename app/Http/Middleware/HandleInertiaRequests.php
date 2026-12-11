@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\BankInstitution;
 use App\Models\Client;
+use App\Models\FinancialAccount;
 use App\Models\User;
 use App\Services\SupabasePrivateStorage;
 use Illuminate\Http\Request;
@@ -44,6 +45,14 @@ class HandleInertiaRequests extends Middleware
         $userData = null;
         $canViewClients = $user?->hasPermissionTo('clients.view') ?? false;
         $canViewAccounting = $user?->hasPermissionTo('accounting.view') ?? false;
+        $activeAccountId = $request->query('account');
+        $activeBankId = $request->query('bank');
+
+        if (is_string($activeAccountId) && $activeAccountId !== '') {
+            $activeBankId = FinancialAccount::query()
+                ->whereKey($activeAccountId)
+                ->value('institucion_bancaria_id');
+        }
         $inactiveClientsCount = $canViewClients
             ? Cache::remember(
                 'sidebar.inactive_clients_count',
@@ -109,6 +118,8 @@ class HandleInertiaRequests extends Middleware
                     ])
                     ->all()
                 : [],
+            'activeBankId' => is_string($activeBankId) ? $activeBankId : null,
+            'activeBankAccountId' => is_string($activeAccountId) ? $activeAccountId : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

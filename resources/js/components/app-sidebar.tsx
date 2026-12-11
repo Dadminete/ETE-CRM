@@ -169,9 +169,11 @@ function hasAvailableDestination(item: SidebarNavItem): boolean {
 }
 
 export function AppSidebar() {
-    const { auth, bankGroups } = usePage<{
+    const { auth, bankGroups, activeBankId, activeBankAccountId } = usePage<{
         auth: Auth;
         bankGroups: BankGroupNavItem[];
+        activeBankId: string | null;
+        activeBankAccountId: string | null;
     }>().props;
     const [favoriteHrefs, setFavoriteHrefs] = useState<string[]>([]);
     const [loadedFavoritesKey, setLoadedFavoritesKey] = useState<string | null>(
@@ -242,10 +244,14 @@ export function AppSidebar() {
                                       title: bank.nombre,
                                       href: `/accounting?section=banks&bank=${bank.id}`,
                                       disabled: false,
+                                      isActive: bank.id === activeBankId,
                                       children: bank.accounts.map((account) => ({
                                           title: `${account.nombre} · ${account.tipo === 'tarjeta' ? 'Tarjeta' : account.tipo}`,
                                           href: `/accounting?section=banks&account=${account.id}`,
                                           disabled: false,
+                                          isActive:
+                                              account.id ===
+                                              activeBankAccountId,
                                       })),
                                   })),
                               ],
@@ -295,6 +301,8 @@ export function AppSidebar() {
             auth.canViewDashboard,
             auth.canViewAccounting,
             bankGroups,
+            activeBankId,
+            activeBankAccountId,
             auth.canViewInvoices,
             auth.canViewStationery,
             auth.canViewServices,

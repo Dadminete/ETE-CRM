@@ -24,6 +24,10 @@ function hasActiveDestination(
     item: SidebarNavItem,
     isCurrentOrParentUrl: (href: string) => boolean,
 ): boolean {
+    if (item.isActive) {
+        return true;
+    }
+
     if (item.href && isCurrentOrParentUrl(toUrl(item.href))) {
         return true;
     }
@@ -42,7 +46,8 @@ export function NavMain({
     title?: string;
     storageKey?: string;
 }) {
-    const { isCurrentOrParentUrl, isCurrentUrl } = useCurrentUrl();
+    const { currentHref, isCurrentOrParentUrl, isCurrentUrl } =
+        useCurrentUrl();
     const activeMenu = items.find((item) =>
         item.children?.some((child) =>
             hasActiveDestination(child, isCurrentOrParentUrl),
@@ -52,6 +57,9 @@ export function NavMain({
         activeMenu?.title ?? null,
     );
     const [openNestedMenu, setOpenNestedMenu] = useState<string | null>(null);
+    const activeNestedMenu = items
+        .flatMap((item) => item.children ?? [])
+        .find((item) => hasActiveDestination(item, isCurrentOrParentUrl));
     const [restoredStorageKey, setRestoredStorageKey] = useState<string | null>(
         null,
     );
@@ -74,12 +82,8 @@ export function NavMain({
     }, [activeMenu?.title]);
 
     useEffect(() => {
-        const activeNestedMenu = items
-            .flatMap((item) => item.children ?? [])
-            .find((item) => hasActiveDestination(item, isCurrentOrParentUrl));
-
         setOpenNestedMenu(activeNestedMenu?.title ?? null);
-    }, [isCurrentOrParentUrl, items]);
+    }, [activeNestedMenu?.title, currentHref, items]);
 
     useEffect(() => {
         if (!storageKey || restoredStorageKey !== storageKey) {
@@ -136,7 +140,10 @@ export function NavMain({
                             <Collapsible
                                 key={item.title}
                                 asChild
-                                open={openMenu === item.title}
+                                open={
+                                    openMenu === item.title ||
+                                    activeMenu?.title === item.title
+                                }
                                 onOpenChange={(open) =>
                                     setOpenMenu(open ? item.title : null)
                                 }
@@ -172,7 +179,9 @@ export function NavMain({
                                                             asChild
                                                             open={
                                                                 openNestedMenu ===
-                                                                child.title
+                                                                    child.title ||
+                                                                activeNestedMenu?.title ===
+                                                                    child.title
                                                             }
                                                             onOpenChange={(open) =>
                                                                 setOpenNestedMenu(
@@ -229,7 +238,16 @@ export function NavMain({
                                                                                             href={
                                                                                                 nestedChild.href
                                                                                             }
-                                                                                            prefetch
+                                                                                            onClick={(
+                                                                                                event,
+                                                                                            ) => {
+                                                                                                event.preventDefault();
+                                                                                                window.location.assign(
+                                                                                                    toUrl(
+                                                                                                        nestedChild.href!,
+                                                                                                    ),
+                                                                                                );
+                                                                                            }}
                                                                                         >
                                                                                             {
                                                                                                 nestedChild.title

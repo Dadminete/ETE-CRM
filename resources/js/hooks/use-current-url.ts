@@ -21,6 +21,7 @@ export type WhenCurrentUrlFn = <TIfTrue, TIfFalse = null>(
 
 export type UseCurrentUrlReturn = {
     currentUrl: string;
+    currentHref: string;
     isCurrentUrl: IsCurrentUrlFn;
     isCurrentOrParentUrl: IsCurrentOrParentUrlFn;
     whenCurrentUrl: WhenCurrentUrlFn;
@@ -46,8 +47,9 @@ function normalizedSearch(search: string): string {
 
 export function useCurrentUrl(): UseCurrentUrlReturn {
     const page = usePage();
+    const currentHref = page.url;
     const currentUrlPath = new URL(
-        page.url,
+        currentHref,
         typeof window !== 'undefined'
             ? window.location.origin
             : 'http://localhost',
@@ -69,13 +71,7 @@ export function useCurrentUrl(): UseCurrentUrlReturn {
             : new URL(urlString, origin);
         const targetPath = normalizePath(targetUrl.pathname);
         const targetSearch = normalizedSearch(targetUrl.search);
-        const currentUrlObject = new URL(
-            currentUrl ??
-                (typeof window !== 'undefined'
-                    ? window.location.href
-                    : 'http://localhost'),
-            origin,
-        );
+        const currentUrlObject = new URL(urlToCompare, origin);
         const currentPath = normalizePath(currentUrlObject.pathname);
         const currentSearch = normalizedSearch(currentUrlObject.search);
 
@@ -110,6 +106,7 @@ export function useCurrentUrl(): UseCurrentUrlReturn {
 
     return {
         currentUrl: currentUrlPath,
+        currentHref,
         isCurrentUrl,
         isCurrentOrParentUrl,
         whenCurrentUrl,
