@@ -73,6 +73,22 @@ function money(value: number | string) {
     }).format(Number(value));
 }
 
+function accountTypeLabel(type: FinancialAccount['tipo']): string {
+    if (type === 'tarjeta') {
+        return 'Tarjeta de crédito';
+    }
+
+    if (type === 'ahorro') {
+        return 'Cuenta de ahorro';
+    }
+
+    if (type === 'digital') {
+        return 'Cuenta digital';
+    }
+
+    return 'Caja';
+}
+
 export default function AccountingIndex({ financialAccounts, bankInstitutions, selectedAccount, selectedBank, entries, metrics, canManage }: Props) {
     const accountForm = useForm({
         nombre: '',
@@ -180,11 +196,8 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
                             <CardHeader>
                                 <CardTitle>{selectedAccount.nombre}</CardTitle>
                                 <CardDescription>
-                                    {selectedAccount.tipo === 'tarjeta'
-                                        ? 'Tarjeta de crédito'
-                                        : selectedAccount.tipo === 'caja'
-                                          ? 'Caja'
-                                          : 'Cuenta bancaria'} · {selectedAccount.cuenta_contable}
+                                    {accountTypeLabel(selectedAccount.tipo)} ·{' '}
+                                    {selectedAccount.cuenta_contable}
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="grid gap-2 text-sm sm:grid-cols-2">

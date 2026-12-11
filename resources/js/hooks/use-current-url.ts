@@ -26,6 +26,24 @@ export type UseCurrentUrlReturn = {
     whenCurrentUrl: WhenCurrentUrlFn;
 };
 
+function normalizePath(path: string): string {
+    if (path.length > 1) {
+        return path.replace(/\/+$/, '');
+    }
+
+    return path;
+}
+
+function normalizedSearch(search: string): string {
+    const parameters = [...new URLSearchParams(search).entries()].sort(
+        ([leftKey, leftValue], [rightKey, rightValue]) =>
+            leftKey.localeCompare(rightKey) ||
+            leftValue.localeCompare(rightValue),
+    );
+
+    return new URLSearchParams(parameters).toString();
+}
+
 export function useCurrentUrl(): UseCurrentUrlReturn {
     const page = usePage();
     const currentUrlPath = new URL(
@@ -49,8 +67,8 @@ export function useCurrentUrl(): UseCurrentUrlReturn {
         const targetUrl = urlString.startsWith('http')
             ? new URL(urlString)
             : new URL(urlString, origin);
-        const targetPath = targetUrl.pathname;
-        const targetSearch = targetUrl.search;
+        const targetPath = normalizePath(targetUrl.pathname);
+        const targetSearch = normalizedSearch(targetUrl.search);
         const currentUrlObject = new URL(
             currentUrl ??
                 (typeof window !== 'undefined'
@@ -58,8 +76,8 @@ export function useCurrentUrl(): UseCurrentUrlReturn {
                     : 'http://localhost'),
             origin,
         );
-        const currentPath = currentUrlObject.pathname;
-        const currentSearch = currentUrlObject.search;
+        const currentPath = normalizePath(currentUrlObject.pathname);
+        const currentSearch = normalizedSearch(currentUrlObject.search);
 
         if (targetSearch !== '') {
             return targetPath === currentPath && targetSearch === currentSearch;
