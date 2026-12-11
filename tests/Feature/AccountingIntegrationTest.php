@@ -190,6 +190,77 @@ class AccountingIntegrationTest extends TestCase
         $this->assertDatabaseHas('cuentas_financieras', ['id' => $used->id]);
     }
 
+    public function test_financial_account_can_be_edited_when_it_has_no_operational_transactions(): void
+    {
+        $administrator = $this->createUserWithRole('administrator');
+
+        $this->actingAs($administrator)->post(route('accounting.financial-accounts.store'), [
+            'nombre' => 'Cuenta original',
+            'tipo' => 'ahorro',
+            'moneda' => 'DOP',
+            'institucion_bancaria' => 'Banco Nacional',
+            'numero_cuenta' => '123',
+            'saldo_inicial' => '100',
+        ])->assertRedirect(route('accounting.index'));
+
+        $account = FinancialAccount::query()->where('nombre', 'Cuenta original')->firstOrFail();
+
+        $this->actingAs($administrator)
+            ->patch(route('accounting.financial-accounts.update', $account), [
+                'nombre' => 'Cuenta corregida',
+                'moneda' => 'USD',
+                'institucion_bancaria' => 'Banco Popular',
+                'numero_cuenta' => '456',
+                'saldo_inicial' => '250',
+            ])
+            ->assertRedirect(route('accounting.index', ['account' => $account->id]));
+
+        $this->assertDatabaseHas('cuentas_financieras', [
+            'id' => $account->id,
+            'nombre' => 'Cuenta corregida',
+            'moneda' => 'USD',
+            'numero_cuenta' => '456',
+            'saldo_inicial' => 250,
+        ]);
+        $this->assertDatabaseHas('cuentas_contables', [
+            'id' => $account->cuenta_contable_id,
+            'nombre' => 'Cuenta corregida',
+        ]);
+        $this->assertEquals(250, $this->financialBalance($account->refresh()));
+        $this->assertEquals(-250, $this->accountBalance('3101'));
+    }
+
+    public function test_opening_balance_cannot_be_changed_after_an_operational_transaction(): void
+    {
+        $administrator = $this->createUserWithRole('administrator');
+        $account = $this->createFinancialAccount('Cuenta operativa', 'ahorro', 'Banco Nacional');
+
+        $this->actingAs($administrator)->post(route('expenses.store'), [
+            'fecha_gasto' => '2026-12-11',
+            'cuenta_financiera_id' => $account->id,
+            'cuenta_gasto_id' => AccountingAccount::query()->where('codigo', '5201')->firstOrFail()->id,
+            'categoria' => 'Servicios',
+            'concepto' => 'Gasto de prueba',
+            'monto' => '50',
+        ])->assertRedirect(route('expenses.index'));
+
+        $this->actingAs($administrator)
+            ->patch(route('accounting.financial-accounts.update', $account), [
+                'nombre' => 'Cuenta operativa',
+                'moneda' => 'DOP',
+                'institucion_bancaria' => 'Banco Nacional',
+                'numero_cuenta' => '789',
+                'saldo_inicial' => '500',
+            ])
+            ->assertSessionHasErrors('saldo_inicial');
+
+        $this->assertDatabaseHas('cuentas_financieras', [
+            'id' => $account->id,
+            'saldo_inicial' => 0,
+            'numero_cuenta' => null,
+        ]);
+    }
+
     public function test_bank_accounts_are_shared_in_alphabetical_order_for_the_sidebar(): void
     {
         $administrator = $this->createUserWithRole('administrator');

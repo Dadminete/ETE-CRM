@@ -70,6 +70,7 @@ class AccountingController extends Controller
                 'activa' => $account->activa,
                 'cuenta_contable' => $account->accountingAccount?->codigo.' · '.$account->accountingAccount?->nombre,
                 'has_transactions' => $this->hasTransactions($account),
+                'has_operational_transactions' => $this->hasOperationalTransactions($account),
             ]);
 
         $monthStart = now()->startOfMonth()->toDateString();
@@ -113,9 +114,12 @@ class AccountingController extends Controller
                     'fecha_cierre' => $selectedAccount->fecha_cierre?->toDateString(),
                     'fecha_pago' => $selectedAccount->fecha_pago?->toDateString(),
                     'saldo_actual' => $this->balance($selectedAccount),
+                    'saldo_inicial' => $selectedAccount->saldo_inicial,
                     'credito_disponible' => $selectedAccount->tipo === 'tarjeta'
                         ? max(0, (float) $selectedAccount->limite_credito - (float) $this->balance($selectedAccount))
                         : null,
+                    'has_transactions' => $this->hasTransactions($selectedAccount),
+                    'has_operational_transactions' => $this->hasOperationalTransactions($selectedAccount),
                     'cuenta_contable' => $selectedAccount->accountingAccount?->codigo.' · '.$selectedAccount->accountingAccount?->nombre,
                 ]
                 : null,
@@ -304,6 +308,87 @@ class AccountingController extends Controller
         return to_route('accounting.index');
     }
 
+    public function updateFinancialAccount(
+        Request $request,
+        FinancialAccount $financialAccount,
+        AccountingService $accounting,
+    ): RedirectResponse {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->hasPermissionTo('accounting.manage'), 403);
+
+        $validated = $request->validate([
+            'nombre' => ['required', 'string', 'max:150'],
+            'moneda' => ['required', 'string', 'size:3'],
+            'institucion_bancaria' => [
+                'nullable',
+                'string',
+                'max:150',
+                Rule::requiredIf(fn (): bool => in_array($financialAccount->tipo, ['ahorro', 'digital', 'tarjeta'], true)),
+            ],
+            'numero_cuenta' => ['nullable', 'string', 'max:50'],
+            'saldo_inicial' => ['required', 'numeric', 'min:0'],
+            'limite_credito' => [
+                'nullable',
+                'numeric',
+                'gt:0',
+                Rule::requiredIf(fn (): bool => $financialAccount->tipo === 'tarjeta'),
+            ],
+            'fecha_cierre' => ['nullable', 'date', Rule::requiredIf(fn (): bool => $financialAccount->tipo === 'tarjeta')],
+            'fecha_pago' => ['nullable', 'date', Rule::requiredIf(fn (): bool => $financialAccount->tipo === 'tarjeta')],
+        ]);
+
+        $hasOperationalTransactions = $this->hasOperationalTransactions($financialAccount);
+
+        if ($hasOperationalTransactions && (float) $validated['saldo_inicial'] !== (float) $financialAccount->saldo_inicial) {
+            throw ValidationException::withMessages([
+                'saldo_inicial' => 'El saldo inicial no se puede editar después de registrar movimientos.',
+            ]);
+        }
+
+        if ($financialAccount->tipo === 'tarjeta'
+            && (float) $validated['saldo_inicial'] > (float) $validated['limite_credito']) {
+            throw ValidationException::withMessages([
+                'saldo_inicial' => 'El saldo utilizado inicial no puede superar el límite de crédito.',
+            ]);
+        }
+
+        DB::transaction(function () use ($user, $validated, $financialAccount, $accounting): void {
+            $institution = null;
+            if (($validated['institucion_bancaria'] ?? null) !== null) {
+                $institution = BankInstitution::query()->firstOrCreate([
+                    'nombre' => trim($validated['institucion_bancaria']),
+                ], [
+                    'activa' => true,
+                ]);
+            }
+
+            $financialAccount->update([
+                'nombre' => $validated['nombre'],
+                'moneda' => $validated['moneda'],
+                'institucion_bancaria_id' => $institution?->id,
+                'banco' => $institution?->nombre,
+                'numero_cuenta' => $validated['numero_cuenta'] ?? null,
+                'saldo_inicial' => round((float) $validated['saldo_inicial'], 2),
+                'limite_credito' => isset($validated['limite_credito'])
+                    ? round((float) $validated['limite_credito'], 2)
+                    : null,
+                'fecha_cierre' => $validated['fecha_cierre'] ?? null,
+                'fecha_pago' => $validated['fecha_pago'] ?? null,
+            ]);
+            $financialAccount->accountingAccount()->update([
+                'nombre' => $validated['nombre'],
+            ]);
+            $accounting->syncOpeningBalance($user, $financialAccount);
+        });
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'La cuenta financiera fue actualizada.',
+        ]);
+
+        return to_route('accounting.index', ['account' => $financialAccount->id]);
+    }
+
     public function destroyFinancialAccount(Request $request, FinancialAccount $financialAccount): RedirectResponse
     {
         $user = $request->user();
@@ -316,6 +401,10 @@ class AccountingController extends Controller
         }
 
         DB::transaction(function () use ($financialAccount): void {
+            JournalEntry::query()
+                ->where('origen_tipo', 'financial_account')
+                ->where('origen_id', $financialAccount->id)
+                ->delete();
             $accountingAccountId = $financialAccount->cuenta_contable_id;
             $financialAccount->delete();
             AccountingAccount::query()->whereKey($accountingAccountId)->delete();
@@ -352,6 +441,29 @@ class AccountingController extends Controller
             || DB::table('gastos')
                 ->where('cuenta_financiera_id', $account->id)
                 ->exists();
+    }
+
+    private function hasOperationalTransactions(FinancialAccount $account): bool
+    {
+        return DB::table('transacciones_financieras')
+            ->where('origen_tipo', '<>', 'financial_account')
+            ->where(function ($query) use ($account): void {
+                $query->where('cuenta_financiera_id', $account->id)
+                    ->orWhere('cuenta_contraparte_id', $account->id);
+            })
+            ->exists()
+                || DB::table('pagos_clientes')
+                    ->where(function ($query) use ($account): void {
+                        $query->where('cuenta_bancaria_id', $account->id)
+                            ->orWhere('caja_id', $account->id);
+                    })
+                    ->exists()
+                || DB::table('ventas_papeleria')
+                    ->where('cuenta_financiera_id', $account->id)
+                    ->exists()
+                || DB::table('gastos')
+                    ->where('cuenta_financiera_id', $account->id)
+                    ->exists();
     }
 
     private function balance(FinancialAccount $account): string

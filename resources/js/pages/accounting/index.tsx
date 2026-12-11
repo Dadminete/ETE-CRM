@@ -1,6 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Landmark, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { Landmark, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { useEffect, type FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,9 +23,10 @@ type FinancialAccount = {
     activa: boolean;
     cuenta_contable: string;
     has_transactions: boolean;
+    has_operational_transactions: boolean;
 };
 
-type SelectedAccount = Omit<FinancialAccount, 'saldo_inicial' | 'activa' | 'has_transactions'> & {
+type SelectedAccount = Omit<FinancialAccount, 'activa' | 'has_transactions'> & {
     credito_disponible: string | null;
 };
 
@@ -91,6 +92,33 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
         cuenta_destino_id: '',
         monto: '',
     });
+    const editForm = useForm({
+        nombre: '',
+        moneda: 'DOP',
+        institucion_bancaria: '',
+        numero_cuenta: '',
+        saldo_inicial: '0',
+        limite_credito: '',
+        fecha_cierre: '',
+        fecha_pago: '',
+    });
+
+    useEffect(() => {
+        if (!selectedAccount) {
+            return;
+        }
+
+        editForm.setData({
+            nombre: selectedAccount.nombre,
+            moneda: selectedAccount.moneda,
+            institucion_bancaria: selectedAccount.banco ?? '',
+            numero_cuenta: selectedAccount.numero_cuenta ?? '',
+            saldo_inicial: selectedAccount.saldo_inicial,
+            limite_credito: selectedAccount.limite_credito ?? '',
+            fecha_cierre: selectedAccount.fecha_cierre ?? '',
+            fecha_pago: selectedAccount.fecha_pago ?? '',
+        });
+    }, [selectedAccount]);
 
     function createAccount(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -105,6 +133,18 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
         transferForm.post('/accounting/transfers', {
             preserveScroll: true,
             onSuccess: () => transferForm.reset('concepto', 'monto'),
+        });
+    }
+
+    function updateAccount(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        if (!selectedAccount) {
+            return;
+        }
+
+        editForm.patch(`/accounting/financial-accounts/${selectedAccount.id}`, {
+            preserveScroll: true,
         });
     }
 
@@ -133,35 +173,103 @@ export default function AccountingIndex({ financialAccounts, bankInstitutions, s
                 </header>
 
                 {selectedAccount && (
-                    <Card className="border-primary/40">
-                        <CardHeader>
-                            <CardTitle>{selectedAccount.nombre}</CardTitle>
-                            <CardDescription>
-                                {selectedAccount.tipo === 'tarjeta'
-                                    ? 'Tarjeta de crédito'
-                                    : selectedAccount.tipo === 'caja'
-                                      ? 'Caja'
-                                      : 'Cuenta bancaria'} · {selectedAccount.cuenta_contable}
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="grid gap-2 text-sm sm:grid-cols-3">
-                            <div><span className="text-muted-foreground">Banco:</span> {selectedAccount.banco ?? 'No aplica'}</div>
-                            <div><span className="text-muted-foreground">Número:</span> {selectedAccount.numero_cuenta ?? 'Sin número'}</div>
-                            <div>
-                                <span className="text-muted-foreground">
-                                    {selectedAccount.tipo === 'tarjeta' ? 'Crédito utilizado:' : 'Saldo:'}
-                                </span>{' '}
-                                <strong>{money(selectedAccount.saldo_actual)} {selectedAccount.moneda}</strong>
-                            </div>
-                            {selectedAccount.tipo === 'tarjeta' && (
-                                <>
-                                    <div><span className="text-muted-foreground">Límite:</span> {money(selectedAccount.limite_credito ?? 0)}</div>
-                                    <div><span className="text-muted-foreground">Disponible:</span> {money(selectedAccount.credito_disponible ?? 0)}</div>
-                                    <div><span className="text-muted-foreground">Cierre / pago:</span> {selectedAccount.fecha_cierre ?? '-'} / {selectedAccount.fecha_pago ?? '-'}</div>
-                                </>
-                            )}
-                        </CardContent>
-                    </Card>
+                    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                        <Card className="border-primary/40">
+                            <CardHeader>
+                                <CardTitle>{selectedAccount.nombre}</CardTitle>
+                                <CardDescription>
+                                    {selectedAccount.tipo === 'tarjeta'
+                                        ? 'Tarjeta de crédito'
+                                        : selectedAccount.tipo === 'caja'
+                                          ? 'Caja'
+                                          : 'Cuenta bancaria'} · {selectedAccount.cuenta_contable}
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
+                                <div><span className="text-muted-foreground">Banco:</span> {selectedAccount.banco ?? 'No aplica'}</div>
+                                <div><span className="text-muted-foreground">Número:</span> {selectedAccount.numero_cuenta ?? 'Sin número'}</div>
+                                <div>
+                                    <span className="text-muted-foreground">
+                                        {selectedAccount.tipo === 'tarjeta' ? 'Crédito utilizado:' : 'Saldo:'}
+                                    </span>{' '}
+                                    <strong>{money(selectedAccount.saldo_actual)} {selectedAccount.moneda}</strong>
+                                </div>
+                                {selectedAccount.tipo === 'tarjeta' && (
+                                    <>
+                                        <div><span className="text-muted-foreground">Límite:</span> {money(selectedAccount.limite_credito ?? 0)}</div>
+                                        <div><span className="text-muted-foreground">Disponible:</span> {money(selectedAccount.credito_disponible ?? 0)}</div>
+                                        <div><span className="text-muted-foreground">Cierre / pago:</span> {selectedAccount.fecha_cierre ?? '-'} / {selectedAccount.fecha_pago ?? '-'}</div>
+                                    </>
+                                )}
+                            </CardContent>
+                        </Card>
+
+                        {canManage && (
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Editar cuenta</CardTitle>
+                                    <CardDescription>
+                                        {selectedAccount.has_operational_transactions
+                                            ? 'El saldo inicial y la moneda están bloqueados porque ya existen movimientos.'
+                                            : 'Puedes editar todos los datos porque esta cuenta aún no tiene movimientos.'}
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <form className="grid gap-4" onSubmit={updateAccount}>
+                                        <div>
+                                            <Label htmlFor="edit-account-name">Nombre</Label>
+                                            <Input id="edit-account-name" value={editForm.data.nombre} onChange={(event) => editForm.setData('nombre', event.target.value)} />
+                                            <InputError message={editForm.errors.nombre} />
+                                        </div>
+                                        <div className="grid gap-4 sm:grid-cols-2">
+                                            <div>
+                                                <Label htmlFor="edit-account-currency">Moneda</Label>
+                                                <Input id="edit-account-currency" maxLength={3} disabled={selectedAccount.has_operational_transactions} value={editForm.data.moneda} onChange={(event) => editForm.setData('moneda', event.target.value.toUpperCase())} />
+                                                <InputError message={editForm.errors.moneda} />
+                                            </div>
+                                            <div>
+                                                <Label htmlFor="edit-account-number">Número</Label>
+                                                <Input id="edit-account-number" value={editForm.data.numero_cuenta} onChange={(event) => editForm.setData('numero_cuenta', event.target.value)} />
+                                                <InputError message={editForm.errors.numero_cuenta} />
+                                            </div>
+                                        </div>
+                                        {selectedAccount.tipo !== 'caja' && (
+                                            <div>
+                                                <Label htmlFor="edit-bank-name">Banco</Label>
+                                                <Input id="edit-bank-name" list="edit-bank-institutions" value={editForm.data.institucion_bancaria} onChange={(event) => editForm.setData('institucion_bancaria', event.target.value)} />
+                                                <datalist id="edit-bank-institutions">
+                                                    {bankInstitutions.map((institution) => <option key={institution} value={institution} />)}
+                                                </datalist>
+                                                <InputError message={editForm.errors.institucion_bancaria} />
+                                            </div>
+                                        )}
+                                        <div>
+                                            <Label htmlFor="edit-opening-balance">{selectedAccount.tipo === 'tarjeta' ? 'Saldo utilizado inicial' : 'Saldo inicial'}</Label>
+                                            <Input id="edit-opening-balance" type="number" min="0" step="0.01" disabled={selectedAccount.has_operational_transactions} value={editForm.data.saldo_inicial} onChange={(event) => editForm.setData('saldo_inicial', event.target.value)} />
+                                            <InputError message={editForm.errors.saldo_inicial} />
+                                        </div>
+                                        {selectedAccount.tipo === 'tarjeta' && (
+                                            <>
+                                                <div>
+                                                    <Label htmlFor="edit-credit-limit">Límite de crédito</Label>
+                                                    <Input id="edit-credit-limit" type="number" min="0.01" step="0.01" value={editForm.data.limite_credito} onChange={(event) => editForm.setData('limite_credito', event.target.value)} />
+                                                    <InputError message={editForm.errors.limite_credito} />
+                                                </div>
+                                                <div className="grid gap-4 sm:grid-cols-2">
+                                                    <div><Label htmlFor="edit-closing-date">Fecha de cierre</Label><Input id="edit-closing-date" type="date" value={editForm.data.fecha_cierre} onChange={(event) => editForm.setData('fecha_cierre', event.target.value)} /></div>
+                                                    <div><Label htmlFor="edit-payment-date">Fecha de pago</Label><Input id="edit-payment-date" type="date" value={editForm.data.fecha_pago} onChange={(event) => editForm.setData('fecha_pago', event.target.value)} /></div>
+                                                </div>
+                                            </>
+                                        )}
+                                        <Button type="submit" disabled={editForm.processing}>
+                                            <Pencil className="size-4" />
+                                            Guardar cambios
+                                        </Button>
+                                    </form>
+                                </CardContent>
+                            </Card>
+                        )}
+                    </div>
                 )}
 
                 {selectedBank && (

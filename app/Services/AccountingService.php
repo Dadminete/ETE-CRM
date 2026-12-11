@@ -168,6 +168,48 @@ class AccountingService
         );
     }
 
+    public function syncOpeningBalance(User $user, FinancialAccount $financialAccount): ?JournalEntry
+    {
+        $entry = JournalEntry::query()
+            ->where('origen_tipo', 'financial_account')
+            ->where('origen_id', $financialAccount->id)
+            ->with('lines')
+            ->first();
+
+        if ((float) $financialAccount->saldo_inicial <= 0) {
+            $entry?->delete();
+
+            return null;
+        }
+
+        if (! $entry instanceof JournalEntry) {
+            return $this->recordOpeningBalance($user, $financialAccount);
+        }
+
+        $isCreditCard = $financialAccount->tipo === 'tarjeta';
+        $capitalAccountId = $this->accountByCode('3101')->id;
+        $entry->update([
+            'fecha' => now()->toDateString(),
+            'concepto' => "Saldo inicial {$financialAccount->nombre}",
+        ]);
+        $entry->lines()
+            ->where('cuenta_id', $financialAccount->cuenta_contable_id)
+            ->update([
+                'descripcion' => $isCreditCard ? 'Saldo utilizado inicial' : 'Saldo inicial',
+                'debe' => $isCreditCard ? 0 : $financialAccount->saldo_inicial,
+                'haber' => $isCreditCard ? $financialAccount->saldo_inicial : 0,
+            ]);
+        $entry->lines()
+            ->where('cuenta_id', $capitalAccountId)
+            ->update([
+                'descripcion' => $isCreditCard ? 'Saldo inicial de tarjeta' : 'Capital inicial',
+                'debe' => $isCreditCard ? $financialAccount->saldo_inicial : 0,
+                'haber' => $isCreditCard ? 0 : $financialAccount->saldo_inicial,
+            ]);
+
+        return $entry;
+    }
+
     public function recordPayment(User $user, ClientPayment $payment, FinancialAccount $financialAccount): JournalEntry
     {
         $appliedAmount = (float) $payment->monto;
@@ -204,7 +246,7 @@ class AccountingService
 
         $payment->update([
             'asiento_contable_id' => $entry->id,
-            $financialAccount->tipo === 'banco' ? 'cuenta_bancaria_id' : 'caja_id' => $financialAccount->id,
+            $financialAccount->tipo === 'caja' ? 'caja_id' : 'cuenta_bancaria_id' => $financialAccount->id,
         ]);
 
         FinancialTransaction::query()->create([
