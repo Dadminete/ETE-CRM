@@ -42,18 +42,34 @@ export function useCurrentUrl(): UseCurrentUrlReturn {
     ) => {
         const urlToCompare = currentUrl ?? currentUrlPath;
         const urlString = toUrl(urlToCheck);
+        const origin =
+            typeof window !== 'undefined'
+                ? window.location.origin
+                : 'http://localhost';
+        const targetUrl = urlString.startsWith('http')
+            ? new URL(urlString)
+            : new URL(urlString, origin);
+        const targetPath = targetUrl.pathname;
+        const targetSearch = targetUrl.search;
+        const currentUrlObject = new URL(
+            currentUrl ??
+                (typeof window !== 'undefined'
+                    ? window.location.href
+                    : 'http://localhost'),
+            origin,
+        );
+        const currentPath = currentUrlObject.pathname;
+        const currentSearch = currentUrlObject.search;
 
-        const comparePath = (path: string): boolean =>
-            startsWith ? urlToCompare.startsWith(path) : path === urlToCompare;
-
-        if (!urlString.startsWith('http')) {
-            return comparePath(urlString);
+        if (targetSearch !== '') {
+            return targetPath === currentPath && targetSearch === currentSearch;
         }
 
-        try {
-            const absoluteUrl = new URL(urlString);
+        const comparePath = (path: string): boolean =>
+            startsWith ? currentPath.startsWith(path) : path === currentPath;
 
-            return comparePath(absoluteUrl.pathname);
+        try {
+            return comparePath(targetPath);
         } catch {
             return false;
         }

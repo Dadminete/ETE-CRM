@@ -52,7 +52,7 @@ const sidebarNavItems: SidebarNavItem[] = [
         title: 'Banco',
         icon: Landmark,
         children: [
-            { title: 'Cuentas y bancos', href: '/accounting' },
+            { title: 'Cuentas y bancos', href: '/accounting?section=banks' },
         ],
     },
     {
@@ -64,7 +64,7 @@ const sidebarNavItems: SidebarNavItem[] = [
         title: 'Cajas Chicas',
         icon: Wallet,
         children: [
-            { title: 'Cajas y movimientos', href: '/accounting' },
+            { title: 'Cajas y movimientos', href: '/accounting?section=cash' },
             { title: 'Gastos', href: '/expenses' },
             { title: 'Ingresos', href: '/invoices' },
         ],
@@ -92,10 +92,10 @@ const sidebarNavItems: SidebarNavItem[] = [
         title: 'Contabilidad',
         icon: Calculator,
         children: [
-            { title: 'Dashboard Contabilidad', href: '/accounting' },
+            { title: 'Dashboard Contabilidad', href: '/accounting?section=accounting' },
             { title: 'Cuentas por Cobrar', href: '/invoices' },
             { title: 'Ingresos & Gastos', href: '/expenses' },
-            { title: 'Traspasos', href: '/accounting' },
+            { title: 'Traspasos', href: '/accounting?section=transfers' },
         ],
     },
     {
@@ -240,11 +240,11 @@ export function AppSidebar() {
                                   ...item.children!,
                                   ...bankGroups.map((bank) => ({
                                       title: bank.nombre,
-                                      href: `/accounting?bank=${bank.id}`,
+                                      href: `/accounting?section=banks&bank=${bank.id}`,
                                       disabled: false,
                                       children: bank.accounts.map((account) => ({
                                           title: `${account.nombre} · ${account.tipo === 'tarjeta' ? 'Tarjeta' : account.tipo}`,
-                                          href: `/accounting?account=${account.id}`,
+                                          href: `/accounting?section=banks&account=${account.id}`,
                                           disabled: false,
                                       })),
                                   })),
