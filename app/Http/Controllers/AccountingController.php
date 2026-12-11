@@ -23,6 +23,16 @@ class AccountingController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User && $user->hasPermissionTo('accounting.view'), 403);
 
+        $selectedAccount = null;
+        $selectedAccountId = $request->query('account');
+
+        if (is_string($selectedAccountId) && $selectedAccountId !== '') {
+            $selectedAccount = FinancialAccount::query()
+                ->with('accountingAccount:id,codigo,nombre')
+                ->whereKey($selectedAccountId)
+                ->firstOrFail();
+        }
+
         $financialAccounts = FinancialAccount::query()
             ->with('accountingAccount:id,codigo,nombre')
             ->orderBy('tipo')
@@ -39,20 +49,42 @@ class AccountingController extends Controller
                 'saldo_actual' => $this->balance($account),
                 'activa' => $account->activa,
                 'cuenta_contable' => $account->accountingAccount?->codigo.' · '.$account->accountingAccount?->nombre,
+                'has_transactions' => $this->hasTransactions($account),
             ]);
 
         $monthStart = now()->startOfMonth()->toDateString();
         $monthEnd = now()->endOfMonth()->toDateString();
 
+        $entriesQuery = JournalEntry::query()
+            ->with('lines');
+
+        if ($selectedAccount instanceof FinancialAccount) {
+            $entriesQuery->whereHas(
+                'lines',
+                fn ($query) => $query->where('cuenta_id', $selectedAccount->cuenta_contable_id),
+            );
+        }
+
         return Inertia::render('accounting/index', [
             'financialAccounts' => $financialAccounts,
+            'selectedAccount' => $selectedAccount instanceof FinancialAccount
+                ? [
+                    'id' => $selectedAccount->id,
+                    'nombre' => $selectedAccount->nombre,
+                    'tipo' => $selectedAccount->tipo,
+                    'moneda' => $selectedAccount->moneda,
+                    'banco' => $selectedAccount->banco,
+                    'numero_cuenta' => $selectedAccount->numero_cuenta,
+                    'saldo_actual' => $this->balance($selectedAccount),
+                    'cuenta_contable' => $selectedAccount->accountingAccount?->codigo.' · '.$selectedAccount->accountingAccount?->nombre,
+                ]
+                : null,
             'accounts' => AccountingAccount::query()
                 ->where('activa', true)
                 ->whereIn('tipo', ['gasto', 'activo'])
                 ->orderBy('codigo')
                 ->get(['id', 'codigo', 'nombre', 'tipo']),
-            'entries' => JournalEntry::query()
-                ->with('lines')
+            'entries' => $entriesQuery
                 ->orderByDesc('fecha')
                 ->orderByDesc('created_at')
                 ->limit(25)
@@ -169,6 +201,56 @@ class AccountingController extends Controller
         ]);
 
         return to_route('accounting.index');
+    }
+
+    public function destroyFinancialAccount(Request $request, FinancialAccount $financialAccount): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->hasPermissionTo('accounting.manage'), 403);
+
+        if ($this->hasTransactions($financialAccount)) {
+            throw ValidationException::withMessages([
+                'account' => 'La cuenta no se puede eliminar porque tiene transacciones registradas.',
+            ]);
+        }
+
+        DB::transaction(function () use ($financialAccount): void {
+            $accountingAccountId = $financialAccount->cuenta_contable_id;
+            $financialAccount->delete();
+            AccountingAccount::query()->whereKey($accountingAccountId)->delete();
+        });
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "La cuenta {$financialAccount->nombre} fue eliminada.",
+        ]);
+
+        return to_route('accounting.index');
+    }
+
+    private function hasTransactions(FinancialAccount $account): bool
+    {
+        return DB::table('movimientos_contables')
+            ->where('cuenta_id', $account->cuenta_contable_id)
+            ->exists()
+            || DB::table('transacciones_financieras')
+                ->where(function ($query) use ($account): void {
+                    $query->where('cuenta_financiera_id', $account->id)
+                        ->orWhere('cuenta_contraparte_id', $account->id);
+                })
+                ->exists()
+            || DB::table('pagos_clientes')
+                ->where(function ($query) use ($account): void {
+                    $query->where('cuenta_bancaria_id', $account->id)
+                        ->orWhere('caja_id', $account->id);
+                })
+                ->exists()
+            || DB::table('ventas_papeleria')
+                ->where('cuenta_financiera_id', $account->id)
+                ->exists()
+            || DB::table('gastos')
+                ->where('cuenta_financiera_id', $account->id)
+                ->exists();
     }
 
     private function balance(FinancialAccount $account): string

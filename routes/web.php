@@ -77,6 +77,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/accounting', [AccountingController::class, 'index'])->name('accounting.index');
     Route::post('/accounting/financial-accounts', [AccountingController::class, 'storeFinancialAccount'])
         ->name('accounting.financial-accounts.store');
+    Route::delete('/accounting/financial-accounts/{financialAccount}', [AccountingController::class, 'destroyFinancialAccount'])
+        ->name('accounting.financial-accounts.destroy');
     Route::post('/accounting/transfers', [AccountingController::class, 'storeTransfer'])
         ->name('accounting.transfers.store');
 

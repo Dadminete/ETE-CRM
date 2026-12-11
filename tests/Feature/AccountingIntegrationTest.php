@@ -12,6 +12,7 @@ use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class AccountingIntegrationTest extends TestCase
@@ -155,6 +156,54 @@ class AccountingIntegrationTest extends TestCase
             ->first();
         $this->assertNotNull($entry);
         $this->assertEntryBalanced($entry->id);
+    }
+
+    public function test_unused_financial_account_can_be_deleted_but_accounts_with_transactions_cannot(): void
+    {
+        $administrator = $this->createUserWithRole('administrator');
+        $unused = $this->createFinancialAccount('Caja sin movimientos', 'caja');
+
+        $this->actingAs($administrator)->post(route('accounting.financial-accounts.store'), [
+            'nombre' => 'Banco con movimientos',
+            'tipo' => 'banco',
+            'moneda' => 'DOP',
+            'banco' => 'Banco Nacional',
+            'numero_cuenta' => '999',
+            'saldo_inicial' => '100',
+        ])->assertRedirect(route('accounting.index'));
+
+        $used = FinancialAccount::query()->where('nombre', 'Banco con movimientos')->firstOrFail();
+
+        $this->actingAs($administrator)
+            ->delete(route('accounting.financial-accounts.destroy', $used))
+            ->assertSessionHasErrors('account');
+
+        $this->assertDatabaseHas('cuentas_financieras', ['id' => $used->id]);
+
+        $this->actingAs($administrator)
+            ->delete(route('accounting.financial-accounts.destroy', $unused))
+            ->assertRedirect(route('accounting.index'));
+
+        $this->assertDatabaseMissing('cuentas_financieras', ['id' => $unused->id]);
+        $this->assertDatabaseMissing('cuentas_contables', ['id' => $unused->cuenta_contable_id]);
+        $this->assertDatabaseHas('cuentas_financieras', ['id' => $used->id]);
+    }
+
+    public function test_bank_accounts_are_shared_in_alphabetical_order_for_the_sidebar(): void
+    {
+        $administrator = $this->createUserWithRole('administrator');
+        $this->createFinancialAccount('Zeta Banco', 'banco', 'Banco Z');
+        $this->createFinancialAccount('Alpha Banco', 'banco', 'Banco A');
+        $this->createFinancialAccount('Caja Alpha', 'caja');
+
+        $this->actingAs($administrator)
+            ->get(route('accounting.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('accounting/index')
+                ->has('bankAccounts', 2)
+                ->where('bankAccounts.0.nombre', 'Alpha Banco')
+                ->where('bankAccounts.1.nombre', 'Zeta Banco'));
     }
 
     public function test_expense_reduces_the_selected_account_and_posts_to_the_expense_account(): void

@@ -1,5 +1,5 @@
-import { Head, useForm } from '@inertiajs/react';
-import { Landmark, Plus, RefreshCw } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { Landmark, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,10 @@ type FinancialAccount = {
     saldo_actual: string;
     activa: boolean;
     cuenta_contable: string;
+    has_transactions: boolean;
 };
+
+type SelectedAccount = Omit<FinancialAccount, 'saldo_inicial' | 'activa' | 'has_transactions'>;
 
 type Entry = {
     id: string;
@@ -32,6 +35,7 @@ type Entry = {
 
 type Props = {
     financialAccounts: FinancialAccount[];
+    selectedAccount: SelectedAccount | null;
     entries: Entry[];
     metrics: { cash: number; banks: number; income: number; expenses: number };
     canManage: boolean;
@@ -45,7 +49,7 @@ function money(value: number | string) {
     }).format(Number(value));
 }
 
-export default function AccountingIndex({ financialAccounts, entries, metrics, canManage }: Props) {
+export default function AccountingIndex({ financialAccounts, selectedAccount, entries, metrics, canManage }: Props) {
     const accountForm = useForm({
         nombre: '',
         tipo: 'caja',
@@ -78,6 +82,16 @@ export default function AccountingIndex({ financialAccounts, entries, metrics, c
         });
     }
 
+    function deleteAccount(account: FinancialAccount) {
+        if (!window.confirm(`¿Eliminar la cuenta "${account.nombre}"? Esta acción no se puede deshacer.`)) {
+            return;
+        }
+
+        router.delete(`/accounting/financial-accounts/${account.id}`, {
+            preserveScroll: true,
+        });
+    }
+
     return (
         <>
             <Head title="Contabilidad" />
@@ -91,6 +105,22 @@ export default function AccountingIndex({ financialAccounts, entries, metrics, c
                         </p>
                     </div>
                 </header>
+
+                {selectedAccount && (
+                    <Card className="border-primary/40">
+                        <CardHeader>
+                            <CardTitle>{selectedAccount.nombre}</CardTitle>
+                            <CardDescription>
+                                {selectedAccount.tipo === 'banco' ? 'Cuenta bancaria' : 'Caja'} · {selectedAccount.cuenta_contable}
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="grid gap-2 text-sm sm:grid-cols-3">
+                            <div><span className="text-muted-foreground">Banco:</span> {selectedAccount.banco ?? 'No aplica'}</div>
+                            <div><span className="text-muted-foreground">Número:</span> {selectedAccount.numero_cuenta ?? 'Sin número'}</div>
+                            <div><span className="text-muted-foreground">Saldo:</span> <strong>{money(selectedAccount.saldo_actual)} {selectedAccount.moneda}</strong></div>
+                        </CardContent>
+                    </Card>
+                )}
 
                 <div className="grid gap-4 md:grid-cols-4">
                     {[
@@ -113,13 +143,28 @@ export default function AccountingIndex({ financialAccounts, entries, metrics, c
                     </CardHeader>
                     <CardContent className="overflow-x-auto">
                         <table className="w-full text-sm">
-                            <thead><tr className="border-b text-left"><th className="p-2">Cuenta</th><th>Tipo</th><th>Cuenta contable</th><th className="text-right">Saldo</th></tr></thead>
+                            <thead><tr className="border-b text-left"><th className="p-2">Cuenta</th><th>Tipo</th><th>Cuenta contable</th><th className="text-right">Saldo</th>{canManage && <th className="w-28 text-right">Acciones</th>}</tr></thead>
                             <tbody>{financialAccounts.map((account) => (
-                                <tr key={account.id} className="border-b">
+                                <tr key={account.id} className={`border-b ${selectedAccount?.id === account.id ? 'bg-muted/50' : ''}`}>
                                     <td className="p-2"><strong>{account.nombre}</strong>{account.banco && <span className="block text-xs text-muted-foreground">{account.banco} · {account.numero_cuenta}</span>}</td>
                                     <td>{account.tipo}</td>
                                     <td>{account.cuenta_contable}</td>
                                     <td className="text-right font-medium">{money(account.saldo_actual)} {account.moneda}</td>
+                                    {canManage && (
+                                        <td className="text-right">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                disabled={account.has_transactions}
+                                                title={account.has_transactions ? 'La cuenta tiene transacciones registradas' : 'Eliminar cuenta'}
+                                                onClick={() => deleteAccount(account)}
+                                            >
+                                                <Trash2 className="size-4" />
+                                                Eliminar
+                                            </Button>
+                                        </td>
+                                    )}
                                 </tr>
                             ))}</tbody>
                         </table>

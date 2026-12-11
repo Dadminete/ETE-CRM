@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { toUrl } from '@/lib/utils';
-import type { Auth, SidebarNavItem } from '@/types';
+import type { Auth, BankAccountNavItem, SidebarNavItem } from '@/types';
 
 const sidebarNavItems: SidebarNavItem[] = [
     {
@@ -169,7 +169,10 @@ function hasAvailableDestination(item: SidebarNavItem): boolean {
 }
 
 export function AppSidebar() {
-    const { auth } = usePage<{ auth: Auth }>().props;
+    const { auth, bankAccounts } = usePage<{
+        auth: Auth;
+        bankAccounts: BankAccountNavItem[];
+    }>().props;
     const [favoriteHrefs, setFavoriteHrefs] = useState<string[]>([]);
     const [loadedFavoritesKey, setLoadedFavoritesKey] = useState<string | null>(
         null,
@@ -211,7 +214,11 @@ export function AppSidebar() {
                         return auth.canViewServices;
                     }
 
-                    if (item.title === 'Banco' || item.title === 'Cajas Chicas' || item.title === 'Contabilidad') {
+                    if (
+                        item.title === 'Banco' ||
+                        item.title === 'Cajas Chicas' ||
+                        item.title === 'Contabilidad'
+                    ) {
                         return auth.canViewAccounting;
                     }
 
@@ -226,7 +233,19 @@ export function AppSidebar() {
                     return true;
                 })
                 .map((item) =>
-                    item.title === 'Clientes'
+                    item.title === 'Banco'
+                        ? {
+                              ...item,
+                              children: [
+                                  ...item.children!,
+                                  ...bankAccounts.map((account) => ({
+                                      title: account.nombre,
+                                      href: `/accounting?account=${account.id}`,
+                                      disabled: false,
+                                  })),
+                              ],
+                          }
+                        : item.title === 'Clientes'
                         ? {
                               ...item,
                               children: item.children
@@ -270,6 +289,7 @@ export function AppSidebar() {
             auth.canViewClients,
             auth.canViewDashboard,
             auth.canViewAccounting,
+            bankAccounts,
             auth.canViewInvoices,
             auth.canViewStationery,
             auth.canViewServices,

@@ -29,6 +29,11 @@ export type Auth = {
     inactiveClientsCount: number | null;
 };
 
+export type BankAccountNavItem = {
+    id: string;
+    nombre: string;
+};
+
 /* @chisel-passkeys */
 export type Passkey = {
     id: number;
