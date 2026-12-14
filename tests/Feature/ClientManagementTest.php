@@ -676,11 +676,50 @@ class ClientManagementTest extends TestCase
                 ->where('filters.estado', 'inactivo')
                 ->where('clients.total', 1)
                 ->where('clients.data.0.codigo_cliente', $inactiveClient->codigo_cliente));
+    }
+
+    public function test_client_listings_normalize_blank_and_padded_statuses(): void
+    {
+        $administrator = $this->createAdministrator();
+        $blankStatusClient = Client::query()->create([
+            'codigo_cliente' => 'CLI-BLANK-STATUS',
+            'nombre' => 'Elena',
+            'apellidos' => 'Sin Estado',
+            'estado' => '   ',
+        ]);
+        Client::query()->create([
+            'codigo_cliente' => 'CLI-PADDED-ACTIVE',
+            'nombre' => 'Gabriela',
+            'apellidos' => 'Activa',
+            'estado' => ' ACTIVO ',
+        ]);
+        $paddedInactiveClient = Client::query()->create([
+            'codigo_cliente' => 'CLI-PADDED-INACTIVE',
+            'nombre' => 'Inés',
+            'apellidos' => 'Inactiva',
+            'estado' => ' Inactivo ',
+        ]);
+
+        $this->actingAs($administrator)
+            ->get(route('clients.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clients.total', 2)
+                ->where('clients.data.0.codigo_cliente', $blankStatusClient->codigo_cliente)
+                ->where('clients.data.0.estado', 'activo')
+                ->where('clients.data.1.codigo_cliente', 'CLI-PADDED-ACTIVE'));
+
+        $this->get(route('clients.inactive'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clients.total', 1)
+                ->where('clients.data.0.codigo_cliente', $paddedInactiveClient->codigo_cliente)
+                ->where('clients.data.0.estado', 'Inactivo'));
 
         $this->get(route('clients.inactive', ['estado' => 'all_non_active']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('clients.total', 2));
+                ->where('clients.total', 1));
     }
 
     public function test_inactive_listing_rejects_active_status_filter_and_status_changes_return_to_it(): void

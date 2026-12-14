@@ -106,13 +106,14 @@ class ClientController extends Controller
         $perPage = (int) ($filters['per_page'] ?? 15);
         $status = $filters['estado'] ?? ($isInactiveListing ? 'all_non_active' : 'activo');
         $query = Client::query();
+        $normalizedStatus = "LOWER(COALESCE(NULLIF(TRIM(estado), ''), 'activo'))";
 
         if ($isInactiveListing) {
-            $query->whereRaw('LOWER(estado) <> ?', ['activo']);
+            $query->whereRaw("{$normalizedStatus} <> ?", ['activo']);
         }
 
         if ($status !== $allStatusesOption) {
-            $query->whereRaw('LOWER(estado) = ?', [Str::lower($status)]);
+            $query->whereRaw("{$normalizedStatus} = ?", [Str::lower($status)]);
         }
 
         if ($search !== '') {
@@ -142,7 +143,7 @@ class ClientController extends Controller
                     'email' => $client->email,
                     'sexo' => $client->sexo,
                     'direccion' => $client->direccion,
-                    'estado' => $client->estado,
+                    'estado' => trim((string) $client->estado) ?: 'activo',
                     'fecha_ingreso' => $client->fecha_ingreso,
                     'photo_url' => $photoUrl->forClient($client),
                 ]),

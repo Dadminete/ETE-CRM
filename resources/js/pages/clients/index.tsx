@@ -320,7 +320,7 @@ export default function ClientsIndex({
     }
 
     function toggleClientStatus(client: ClientRow): void {
-        const isInactive = client.estado.toLowerCase() === 'inactivo';
+        const isInactive = client.estado.trim().toLowerCase() === 'inactivo';
 
         if (!isInactive) {
             setStatusClient(client);
@@ -630,8 +630,9 @@ export default function ClientsIndex({
                                     {clients.data.map((client) => {
                                         const fullName = `${client.nombre} ${client.apellidos}`;
                                         const isInactive =
-                                            client.estado.toLowerCase() ===
-                                            'inactivo';
+                                            client.estado
+                                                .trim()
+                                                .toLowerCase() === 'inactivo';
 
                                         return (
                                             <tr
@@ -696,7 +697,9 @@ export default function ClientsIndex({
                                                         className={
                                                             isInactive
                                                                 ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                                                : client.estado.toLowerCase() ===
+                                                                : client.estado
+                                                                        .trim()
+                                                                        .toLowerCase() ===
                                                                     'activo'
                                                                   ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                                                                   : ''
