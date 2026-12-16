@@ -108,7 +108,12 @@ no desde valores editables manualmente.
 - Los pagos aplican el saldo de la factura y afectan la caja o banco elegido.
 - Las ventas de papelería descuentan inventario y registran ingreso, ITBIS y
   costo de ventas.
-- Los gastos afectan la cuenta financiera y la cuenta de resultado seleccionada.
+- Los ingresos manuales y gastos pueden registrarse en caja o banco, con
+  categorías financieras independientes y una cuenta contable seleccionada.
+- Un gasto se puede dividir entre dos cuentas financieras; cada parte genera su
+  propio movimiento y el asiento conserva el monto total.
+- Editar o anular un ingreso o gasto genera asientos de reversa; el movimiento
+  anterior se conserva para auditoría y no distorsiona el saldo.
 - Los traspasos mueven fondos entre cuentas sin afectar ingresos ni gastos.
 - Cada institución bancaria puede agrupar cuentas de ahorro, digitales y
   tarjetas de crédito.
@@ -119,6 +124,11 @@ La migración `2026_12_11_000001_create_accounting_foundation.php` crea el
 catálogo inicial, las tablas contables y los registros de papelería y gastos.
 La migración `2026_12_11_000002_add_bank_institutions_and_credit_cards.php`
 agrupa las cuentas existentes por banco y añade tarjetas de crédito.
+La migración `2026_12_16_000001_create_manual_income_and_financial_categories.php`
+añade ingresos manuales y categorías financieras; también conserva como
+categorías de gasto los nombres ya usados en registros existentes.
+La migración `2026_12_16_000002_add_split_account_to_expenses.php` permite
+distribuir un gasto entre dos cuentas financieras.
 Debe aplicarse explícitamente con respaldo previo:
 
 ```powershell

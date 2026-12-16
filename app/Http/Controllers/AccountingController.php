@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AccountingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -46,8 +47,22 @@ class AccountingController extends Controller
                 ->firstOrFail();
         }
 
-        $financialAccounts = FinancialAccount::query()
-            ->with('accountingAccount:id,codigo,nombre')
+        $accountIds = $selectedAccount instanceof FinancialAccount
+            ? [$selectedAccount->id]
+            : ($selectedBank instanceof BankInstitution
+                ? $selectedBank->accounts->pluck('id')->all()
+                : null);
+
+        $financialAccountsQuery = FinancialAccount::query()
+            ->with('accountingAccount:id,codigo,nombre');
+
+        if ($selectedAccount instanceof FinancialAccount) {
+            $financialAccountsQuery->whereKey($selectedAccount->id);
+        } elseif ($accountIds !== null) {
+            $financialAccountsQuery->whereIn('id', $accountIds);
+        }
+
+        $financialAccounts = $financialAccountsQuery
             ->orderBy('tipo')
             ->orderBy('nombre')
             ->get()
@@ -94,13 +109,102 @@ class AccountingController extends Controller
             );
         }
 
-        return Inertia::render('accounting/index', [
-            'financialAccounts' => $financialAccounts,
-            'bankInstitutions' => BankInstitution::query()
+        $bankInstitutions = $selectedAccount instanceof FinancialAccount
+            ? array_filter([$selectedAccount->banco])
+            : BankInstitution::query()
                 ->where('activa', true)
                 ->orderBy('nombre')
                 ->pluck('nombre')
-                ->all(),
+                ->all();
+
+        $ledgerAccounts = $selectedAccount instanceof FinancialAccount
+            ? collect()
+            : AccountingAccount::query()
+                ->where('activa', true)
+                ->whereIn('tipo', ['gasto', 'activo'])
+                ->orderBy('codigo')
+                ->get(['id', 'codigo', 'nombre', 'tipo']);
+
+        $activityRows = $selectedAccount instanceof FinancialAccount
+            ? FinancialTransaction::query()
+                ->where(function ($query) use ($selectedAccount): void {
+                    $query->where('cuenta_financiera_id', $selectedAccount->id)
+                        ->orWhere('cuenta_contraparte_id', $selectedAccount->id);
+                })
+                ->orderByDesc('fecha')
+                ->orderByDesc('created_at')
+                ->limit(50)
+                ->get()
+            : collect();
+
+        $relatedAccountIds = $activityRows
+            ->pluck('cuenta_financiera_id')
+            ->merge($activityRows->pluck('cuenta_contraparte_id'))
+            ->filter()
+            ->unique();
+        $relatedAccountNames = FinancialAccount::query()
+            ->whereIn('id', $relatedAccountIds)
+            ->pluck('nombre', 'id');
+
+        $activityTransactions = $selectedAccount instanceof FinancialAccount
+            ? $activityRows
+                ->map(fn (FinancialTransaction $transaction): array => [
+                    'id' => $transaction->id,
+                    'numero' => $transaction->numero,
+                    'fecha' => Carbon::parse($transaction->fecha)->toDateString(),
+                    'tipo' => $transaction->tipo,
+                    'concepto' => $transaction->concepto,
+                    'monto' => (string) $transaction->monto,
+                    'moneda' => $transaction->moneda,
+                    'estado' => $transaction->estado,
+                    'cuenta_relacionada' => $transaction->cuenta_financiera_id === $selectedAccount->id
+                        ? $relatedAccountNames->get($transaction->cuenta_contraparte_id)
+                        : $relatedAccountNames->get($transaction->cuenta_financiera_id),
+                ])
+                ->all()
+            : [];
+
+        $activityChart = [];
+        if ($selectedAccount instanceof FinancialAccount) {
+            $chartStart = now()->startOfMonth()->subMonths(11);
+            $chartRows = FinancialTransaction::query()
+                ->where('cuenta_financiera_id', $selectedAccount->id)
+                ->where('estado', 'confirmado')
+                ->whereIn('tipo', ['ingreso', 'gasto'])
+                ->whereBetween('fecha', [$chartStart->toDateString(), now()->endOfMonth()->toDateString()])
+                ->get(['fecha', 'tipo', 'monto']);
+
+            /** @var array<string, array{ingreso: float, gasto: float}> $chartTotals */
+            $chartTotals = [];
+            foreach ($chartRows as $chartRow) {
+                $type = match ($chartRow->tipo) {
+                    'ingreso' => 'ingreso',
+                    'gasto' => 'gasto',
+                    default => null,
+                };
+                if ($type === null) {
+                    continue;
+                }
+
+                $month = Carbon::parse($chartRow->fecha)->format('Y-m');
+                $chartTotals[$month] ??= ['ingreso' => 0.0, 'gasto' => 0.0];
+                $chartTotals[$month][$type] += (float) $chartRow->monto;
+            }
+
+            for ($offset = 0; $offset < 12; $offset++) {
+                $monthDate = $chartStart->copy()->addMonths($offset);
+                $month = $monthDate->format('Y-m');
+                $activityChart[] = [
+                    'month' => $month,
+                    'income' => number_format($chartTotals[$month]['ingreso'] ?? 0, 2, '.', ''),
+                    'expenses' => number_format($chartTotals[$month]['gasto'] ?? 0, 2, '.', ''),
+                ];
+            }
+        }
+
+        return Inertia::render('accounting/index', [
+            'financialAccounts' => $financialAccounts,
+            'bankInstitutions' => $bankInstitutions,
             'selectedAccount' => $selectedAccount instanceof FinancialAccount
                 ? [
                     'id' => $selectedAccount->id,
@@ -141,25 +245,29 @@ class AccountingController extends Controller
                     ])->all(),
                 ]
                 : null,
-            'accounts' => AccountingAccount::query()
-                ->where('activa', true)
-                ->whereIn('tipo', ['gasto', 'activo'])
-                ->orderBy('codigo')
-                ->get(['id', 'codigo', 'nombre', 'tipo']),
+            'accounts' => $ledgerAccounts,
             'entries' => $entriesQuery
                 ->orderByDesc('fecha')
                 ->orderByDesc('created_at')
                 ->limit(25)
                 ->get()
-                ->map(fn (JournalEntry $entry): array => [
-                    'id' => $entry->id,
-                    'numero' => $entry->numero,
-                    'fecha' => $entry->fecha->toDateString(),
-                    'concepto' => $entry->concepto,
-                    'origen_tipo' => $entry->origen_tipo,
-                    'debe' => (string) $entry->lines->sum('debe'),
-                    'haber' => (string) $entry->lines->sum('haber'),
-                ]),
+                ->map(function (JournalEntry $entry) use ($selectedAccount): array {
+                    $lines = $selectedAccount instanceof FinancialAccount
+                        ? $entry->lines->where('cuenta_id', $selectedAccount->cuenta_contable_id)
+                        : $entry->lines;
+
+                    return [
+                        'id' => $entry->id,
+                        'numero' => $entry->numero,
+                        'fecha' => $entry->fecha->toDateString(),
+                        'concepto' => $entry->concepto,
+                        'origen_tipo' => $entry->origen_tipo,
+                        'debe' => (string) $lines->sum('debe'),
+                        'haber' => (string) $lines->sum('haber'),
+                    ];
+                }),
+            'activityTransactions' => $activityTransactions,
+            'activityChart' => $activityChart,
             'metrics' => [
                 'cash' => $financialAccounts->where('tipo', 'caja')->sum('saldo_actual'),
                 'banks' => $financialAccounts
@@ -172,11 +280,13 @@ class AccountingController extends Controller
                     ->where('tipo', 'ingreso')
                     ->whereBetween('fecha', [$monthStart, $monthEnd])
                     ->where('estado', 'confirmado')
+                    ->when($accountIds !== null, fn ($query) => $query->whereIn('cuenta_financiera_id', $accountIds))
                     ->sum('monto'),
                 'expenses' => FinancialTransaction::query()
                     ->where('tipo', 'gasto')
                     ->whereBetween('fecha', [$monthStart, $monthEnd])
                     ->where('estado', 'confirmado')
+                    ->when($accountIds !== null, fn ($query) => $query->whereIn('cuenta_financiera_id', $accountIds))
                     ->sum('monto'),
             ],
             'canManage' => $user->hasPermissionTo('accounting.manage'),
@@ -470,6 +580,9 @@ class AccountingController extends Controller
                 ->where('cuenta_financiera_id', $account->id)
                 ->exists()
             || DB::table('gastos')
+                ->where('cuenta_financiera_id', $account->id)
+                ->exists()
+            || DB::table('ingresos')
                 ->where('cuenta_financiera_id', $account->id)
                 ->exists();
     }

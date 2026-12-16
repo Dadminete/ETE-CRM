@@ -94,6 +94,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
     Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
+    Route::post('/expenses/incomes', [ExpenseController::class, 'storeIncome'])->name('expenses.incomes.store');
+    Route::patch('/expenses/incomes/{income}', [ExpenseController::class, 'updateIncome'])->name('expenses.incomes.update');
+    Route::delete('/expenses/incomes/{income}', [ExpenseController::class, 'destroyIncome'])->name('expenses.incomes.destroy');
+    Route::post('/expenses/categories', [ExpenseController::class, 'storeCategory'])->name('expenses.categories.store');
+    Route::patch('/expenses/{expense}', [ExpenseController::class, 'update'])->name('expenses.update');
+    Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
 
     Route::get('/services', [ServiceCatalogController::class, 'index'])->name('services.index');
     Route::post('/services', [ServiceCatalogController::class, 'store'])->name('services.store');

@@ -8,6 +8,7 @@ use App\Models\ClientPayment;
 use App\Models\Expense;
 use App\Models\FinancialAccount;
 use App\Models\FinancialTransaction;
+use App\Models\Income;
 use App\Models\JournalEntry;
 use App\Models\StationerySale;
 use App\Models\User;
@@ -332,44 +333,159 @@ class AccountingService
 
     public function recordExpense(User $user, Expense $expense): JournalEntry
     {
+        $total = (float) $expense->monto;
+        $secondaryAmount = (float) ($expense->monto_secundario ?? 0);
+        $primaryAmount = round($total - $secondaryAmount, 2);
+        $lines = [
+            [
+                'cuenta_id' => $expense->cuenta_gasto_id,
+                'descripcion' => $expense->concepto,
+                'debe' => $total,
+            ],
+        ];
+
+        if ($primaryAmount > 0) {
+            $lines[] = [
+                'cuenta_id' => $expense->financialAccount->cuenta_contable_id,
+                'descripcion' => 'Pago del gasto',
+                'haber' => $primaryAmount,
+            ];
+        }
+
+        if ($secondaryAmount > 0) {
+            $secondaryAccount = $expense->secondaryFinancialAccount;
+            if (! $secondaryAccount instanceof FinancialAccount) {
+                throw new InvalidArgumentException('La segunda cuenta financiera del gasto no está disponible.');
+            }
+
+            $lines[] = [
+                'cuenta_id' => $secondaryAccount->cuenta_contable_id,
+                'descripcion' => 'Pago restante del gasto',
+                'haber' => $secondaryAmount,
+            ];
+        }
+
         $entry = $this->postEntry(
             $user,
             $expense->fecha_gasto,
             "Gasto {$expense->numero_gasto}",
             'expense',
             $expense->id,
-            [
-                [
-                    'cuenta_id' => $expense->cuenta_gasto_id,
-                    'descripcion' => $expense->concepto,
-                    'debe' => $expense->monto,
-                ],
-                [
-                    'cuenta_id' => $expense->financialAccount->cuenta_contable_id,
-                    'descripcion' => 'Pago del gasto',
-                    'haber' => $expense->monto,
-                ],
-            ],
+            $lines,
         );
 
         $expense->update(['asiento_contable_id' => $entry->id]);
 
+        $transactions = [
+            [
+                'account' => $expense->financialAccount,
+                'amount' => $primaryAmount,
+                'concept' => $secondaryAmount > 0 ? "{$expense->concepto} (parte 1)" : $expense->concepto,
+            ],
+        ];
+
+        if ($secondaryAmount > 0) {
+            $transactions[] = [
+                'account' => $expense->secondaryFinancialAccount,
+                'amount' => $secondaryAmount,
+                'concept' => "{$expense->concepto} (parte 2)",
+            ];
+        }
+
+        foreach ($transactions as $transaction) {
+            if (! $transaction['account'] instanceof FinancialAccount) {
+                throw new InvalidArgumentException('Una cuenta financiera del gasto no está disponible.');
+            }
+
+            FinancialTransaction::query()->create([
+                'numero' => $this->nextNumber('TF'),
+                'tipo' => 'gasto',
+                'fecha' => $expense->fecha_gasto,
+                'monto' => $transaction['amount'],
+                'moneda' => $transaction['account']->moneda,
+                'cuenta_financiera_id' => $transaction['account']->id,
+                'concepto' => $transaction['concept'],
+                'origen_tipo' => 'expense',
+                'origen_id' => $expense->id,
+                'asiento_contable_id' => $entry->id,
+                'estado' => 'confirmado',
+                'registrado_por' => $user->id,
+            ]);
+        }
+
+        return $entry;
+    }
+
+    public function recordIncome(User $user, Income $income): JournalEntry
+    {
+        $entry = $this->postEntry(
+            $user,
+            $income->fecha_ingreso,
+            "Ingreso {$income->numero_ingreso}",
+            'manual_income',
+            $income->id,
+            [
+                [
+                    'cuenta_id' => $income->financialAccount->cuenta_contable_id,
+                    'descripcion' => 'Ingreso recibido',
+                    'debe' => $income->monto,
+                ],
+                [
+                    'cuenta_id' => $income->cuenta_ingreso_id,
+                    'descripcion' => $income->concepto,
+                    'haber' => $income->monto,
+                ],
+            ],
+        );
+
+        $income->update(['asiento_contable_id' => $entry->id]);
+
         FinancialTransaction::query()->create([
             'numero' => $this->nextNumber('TF'),
-            'tipo' => 'gasto',
-            'fecha' => $expense->fecha_gasto,
-            'monto' => $expense->monto,
-            'moneda' => $expense->financialAccount->moneda,
-            'cuenta_financiera_id' => $expense->cuenta_financiera_id,
-            'concepto' => $expense->concepto,
-            'origen_tipo' => 'expense',
-            'origen_id' => $expense->id,
+            'tipo' => 'ingreso',
+            'fecha' => $income->fecha_ingreso,
+            'monto' => $income->monto,
+            'moneda' => $income->financialAccount->moneda,
+            'cuenta_financiera_id' => $income->cuenta_financiera_id,
+            'concepto' => $income->concepto,
+            'origen_tipo' => 'manual_income',
+            'origen_id' => $income->id,
             'asiento_contable_id' => $entry->id,
             'estado' => 'confirmado',
             'registrado_por' => $user->id,
         ]);
 
         return $entry;
+    }
+
+    public function reverseEntry(
+        User $user,
+        JournalEntry $entry,
+        string $date,
+        string $concept,
+    ): JournalEntry {
+        $entry->loadMissing('lines');
+
+        return DB::transaction(function () use ($user, $entry, $date, $concept): JournalEntry {
+            $reversal = JournalEntry::query()->create([
+                'numero' => $this->nextNumber('AS'),
+                'fecha' => $date,
+                'concepto' => $concept,
+                'origen_tipo' => 'reversal',
+                'origen_id' => (string) Str::uuid(),
+                'estado' => 'confirmado',
+                'creado_por' => $user->id,
+            ]);
+
+            $reversal->lines()->createMany($entry->lines->map(fn ($line): array => [
+                'cuenta_id' => $line->cuenta_id,
+                'descripcion' => "Reverso: {$line->descripcion}",
+                'debe' => $line->haber,
+                'haber' => $line->debe,
+            ])->all());
+
+            return $reversal;
+        });
     }
 
     public function recordTransfer(

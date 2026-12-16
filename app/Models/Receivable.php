@@ -4,7 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property Carbon|null $fecha_vencimiento
+ * @property string $monto_pendiente
+ */
 class Receivable extends Model
 {
     use HasUuids;
@@ -33,5 +39,11 @@ class Receivable extends Model
             'monto_original' => 'decimal:2',
             'monto_pendiente' => 'decimal:2',
         ];
+    }
+
+    /** @return BelongsTo<Client, $this> */
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class, 'cliente_id');
     }
 }

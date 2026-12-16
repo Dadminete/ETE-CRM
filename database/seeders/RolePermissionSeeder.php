@@ -92,14 +92,14 @@ class RolePermissionSeeder extends Seeder
                 'description' => 'Crear productos y registrar ventas de papelería.',
             ],
             'expenses.view' => [
-                'label' => 'Ver gastos',
+                'label' => 'Ver ingresos y gastos',
                 'module' => 'expenses',
-                'description' => 'Consultar gastos registrados.',
+                'description' => 'Consultar ingresos y gastos registrados.',
             ],
             'expenses.manage' => [
-                'label' => 'Registrar gastos',
+                'label' => 'Administrar ingresos y gastos',
                 'module' => 'expenses',
-                'description' => 'Registrar gastos y contabilizarlos.',
+                'description' => 'Registrar, corregir y anular ingresos y gastos.',
             ],
             'routers.view' => [
                 'label' => 'Consultar routers',

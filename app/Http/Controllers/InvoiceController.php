@@ -24,6 +24,12 @@ class InvoiceController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User && $user->hasPermissionTo('invoices.view'), 403);
 
+        $today = today();
+        $pastDueReceivables = Receivable::query()
+            ->where('monto_pendiente', '>', 0)
+            ->whereNotNull('fecha_vencimiento')
+            ->whereDate('fecha_vencimiento', '<=', $today->copy()->subDays(5)->toDateString());
+
         return Inertia::render('billing/invoices', [
             'clients' => Client::query()->where('estado', 'activo')->orderBy('nombre')->get(['id', 'codigo_cliente', 'nombre', 'apellidos']),
             'financialAccounts' => FinancialAccount::query()
@@ -50,6 +56,29 @@ class InvoiceController extends Controller
                 ->orderBy('fecha_vencimiento')
                 ->limit(50)
                 ->get(),
+            'pastDueReceivables' => (clone $pastDueReceivables)
+                ->with('client:id,codigo_cliente,nombre,apellidos,telefono,email')
+                ->orderBy('fecha_vencimiento')
+                ->paginate(15)
+                ->withQueryString()
+                ->through(fn (Receivable $receivable): array => [
+                    'id' => $receivable->id,
+                    'factura_id' => $receivable->factura_id,
+                    'numero_documento' => $receivable->numero_documento,
+                    'cliente_id' => $receivable->cliente_id,
+                    'codigo_cliente' => $receivable->client->codigo_cliente,
+                    'cliente' => trim($receivable->client->nombre.' '.$receivable->client->apellidos),
+                    'telefono' => $receivable->client->telefono,
+                    'email' => $receivable->client->email,
+                    'fecha_vencimiento' => $receivable->fecha_vencimiento?->toDateString(),
+                    'dias_vencido' => $receivable->fecha_vencimiento?->diffInDays($today) ?? 0,
+                    'monto_pendiente' => $receivable->monto_pendiente,
+                ]),
+            'pastDueMetrics' => [
+                'clients' => (clone $pastDueReceivables)->distinct()->count('cliente_id'),
+                'invoices' => (clone $pastDueReceivables)->count(),
+                'balance' => (clone $pastDueReceivables)->sum('monto_pendiente'),
+            ],
             'canManage' => $user->hasPermissionTo('invoices.manage'),
             'canRecordPayments' => $user->hasPermissionTo('payments.record'),
         ]);

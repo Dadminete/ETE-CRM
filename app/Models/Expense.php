@@ -21,6 +21,8 @@ class Expense extends Model
         'numero_gasto',
         'fecha_gasto',
         'cuenta_financiera_id',
+        'cuenta_financiera_secundaria_id',
+        'monto_secundario',
         'cuenta_gasto_id',
         'categoria',
         'concepto',
@@ -38,6 +40,7 @@ class Expense extends Model
         return [
             'fecha_gasto' => 'date',
             'monto' => 'decimal:2',
+            'monto_secundario' => 'decimal:2',
         ];
     }
 
@@ -45,6 +48,12 @@ class Expense extends Model
     public function financialAccount(): BelongsTo
     {
         return $this->belongsTo(FinancialAccount::class, 'cuenta_financiera_id');
+    }
+
+    /** @return BelongsTo<FinancialAccount, $this> */
+    public function secondaryFinancialAccount(): BelongsTo
+    {
+        return $this->belongsTo(FinancialAccount::class, 'cuenta_financiera_secundaria_id');
     }
 
     /** @return BelongsTo<AccountingAccount, $this> */
